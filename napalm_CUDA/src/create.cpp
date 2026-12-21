@@ -33,7 +33,8 @@ NAPALM_CUDA_EXPORT napalm::PlatformAndDeviceInfo * getPlatformAndDeviceInfoCUDA(
             memcpy(ret.platforms[0], platform_name.c_str(), platform_name.size());
 
             int num_devices = 0;
-            cuDeviceGetCount(&num_devices);
+            CUresult count_res = cuDeviceGetCount(&num_devices);
+            napalm::cuda::handleError(count_res, "Cuda get device count");
             ret.num_devices[0] = int32_t(num_devices);
             if (num_devices > 0)
             {
@@ -46,6 +47,7 @@ NAPALM_CUDA_EXPORT napalm::PlatformAndDeviceInfo * getPlatformAndDeviceInfoCUDA(
                     CUresult res = cuDeviceGet(&dev, j);
                     napalm::cuda::handleError(res, "Get device");
                     res = cuDeviceGetName(&dev_name[0], int(dev_name.size()), dev);
+                    napalm::cuda::handleError(res, "Get device name");
                     ret.device_names[0][j] = new char[dev_name.size()];
 #ifdef WIN32
                     strcpy_s(ret.device_names[0][j], dev_name.size(), dev_name.c_str());

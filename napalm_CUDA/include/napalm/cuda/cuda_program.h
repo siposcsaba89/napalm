@@ -15,10 +15,10 @@ namespace cuda
         virtual void execute(int32_t command_queue, ImgRegion num_blocks, ImgRegion block_sizes);
         virtual ~CUDAKernel();
     private:
-        CUfunction m_kernel;
+        CUfunction m_kernel = nullptr;
         const CUDAContext * m_ctx = nullptr;
-        size_t m_arg_sizes[128];
-        void * m_arg_ptrs[128];
+        size_t m_arg_sizes[128] = {};
+        void * m_arg_ptrs[128] = {};
     };
 
     struct CUDAProgram : public Program
@@ -38,7 +38,7 @@ namespace cuda
 #endif
     private:
         const CUDAContext * m_ctx = nullptr;
-        CUmodule m_program;
+        CUmodule m_program = nullptr;
         bool m_program_status = false;
         std::map<std::string, CUDAKernel*> m_kernels;
         std::string m_program_binary;

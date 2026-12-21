@@ -45,15 +45,21 @@ namespace napalm {
 
             virtual ~CUDAImg();
         private:
-            CUarray m_buffer;
-            CUtexObject m_texture;
-            CUsurfObject m_surface;
+            void createTexSurfObjects();
+            void destroyTexSurfObjects();
+        private:
+            // For GL shared images m_buffer is owned by the graphics resource and
+            // is only valid while the resource is mapped (m_gl_mapped == true).
+            CUarray m_buffer = nullptr;
+            CUtexObject m_texture = 0;
+            CUsurfObject m_surface = 0;
             const CUDAContext * m_ctx;
             void * m_map_address = nullptr;
             int32_t m_channel_byte_count = 0;
             int32_t m_gl_texture_id = -1;
-            CUgraphicsResource m_cu_graphics_resource;
+            CUgraphicsResource m_cu_graphics_resource = nullptr;
             int32_t m_gl_queue_acquired = -1;
+            bool m_gl_mapped = false;
         };
     }
 }

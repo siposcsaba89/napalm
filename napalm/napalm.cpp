@@ -94,7 +94,11 @@ namespace napalm
 #endif
             {
                 std::string debug_ext = "";
-#if _DEBUG
+                // NAPALM_LIB_POSTFIX (e.g. "_d", "_rd") should be defined by the build system
+                // per configuration (Debug -> _d, RelWithDebInfo -> _rd, Release -> empty).
+#if defined(NAPALM_LIB_POSTFIX)
+                debug_ext = NAPALM_LIB_POSTFIX;
+#elif _DEBUG
                 debug_ext = "_d";
 #endif
 #ifdef WIN32
@@ -104,6 +108,7 @@ namespace napalm
                     std::cout << "could not load the dynamic library " << dll_name << std::endl;
                     backend_loaded = false;
                     //throw std::runtime_error("could not load the dynamic library ");
+                    return;
                 }
                 // resolve function address here
                 get_info = (get_info_func)GetProcAddress(hGetProcIDDLL, ("getPlatformAndDeviceInfo" + backend).c_str());

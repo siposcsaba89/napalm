@@ -15,7 +15,7 @@ namespace cl
         virtual void execute(int32_t command_queue, ImgRegion num_blocks, ImgRegion block_sizes);
         virtual ~CLKernel();
     private:
-        cl_kernel m_kernel;
+        cl_kernel m_kernel = nullptr;
         const OpenCLContext * m_ctx = nullptr;
     };
 
@@ -33,7 +33,7 @@ namespace cl
         bool createProgramWithBinaryFile(const ProgramData & data);
     private:
         const OpenCLContext * m_ctx = nullptr;
-        cl_program m_program;
+        cl_program m_program = nullptr;
         bool m_program_status = false;
         std::map<std::string, CLKernel*> m_kernels;
         std::string m_program_binary;

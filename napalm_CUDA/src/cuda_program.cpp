@@ -78,6 +78,8 @@ namespace napalm
             }
             else
             {
+                if (m_program == nullptr)
+                    handleError(CUDA_ERROR_INVALID_HANDLE, "Cuda get kernel: program was not created: " + std::string(kernel_name));
                 ret = new CUDAKernel(m_ctx, m_program, kernel_name);
                 m_kernels[kernel_name] = ret;
             }
@@ -100,8 +102,12 @@ namespace napalm
                 delete k.second;
                 k.second = nullptr;
             }
-            CUresult err = cuModuleUnload(m_program);
-            handleError(err, "CL Release program!");
+            if (m_program != nullptr)
+            {
+                CUresult err = cuModuleUnload(m_program);
+                handleError(err, "CUDA unload program!");
+                m_program = nullptr;
+            }
         }
         bool CUDAProgram::createProgramWithSourceData(const ProgramData & data)
         {
@@ -154,6 +160,8 @@ namespace napalm
                 ret = false;
             }
             handleError(err, "CUDA load Program With Binary Data!");
+            if (data.data_size == 0 || data.data == nullptr)
+                return false;
             m_program_binary.resize(data.data_size);
             memcpy(&m_program_binary[0], data.data, data.data_size);
             return ret;
@@ -245,6 +253,8 @@ namespace napalm
         }
         void CUDAKernel::setArg(int32_t idx, void * val, size_t sizeof_arg)
         {
+            if (idx < 0 || idx >= 128)
+                handleError(CUDA_ERROR_INVALID_VALUE, "Cuda kernel argument index out of range");
             m_arg_sizes[idx] = sizeof_arg;
             m_arg_ptrs[idx] = val;
         }

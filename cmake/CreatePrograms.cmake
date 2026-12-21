@@ -49,20 +49,25 @@ function(create_programs PROGRAM_FILES_IN output target COMPILE_IN_BUILD_TYPE)
         list(APPEND output napalm/gen/programs/${f}.h napalm/gen/programs/${f}.cpp)
     endforeach()
     
-    list(APPEND CUDA_NVCC_FLAGS "-gencode arch=compute_50,code=sm_50 --include-path=${PROGRAM_RUNTIME_SOURCE_DIR}") 
-    message(STATUS "CUDA NVCC FLAGS" ${CUDA_NVCC_FLAGS})
-    set(CUDA_GENERATED_OUTPUT_DIR ${PROGRAM_RUNTIME_SOURCE_DIR_ABS})
-    if (CUDA_FOUND AND ${COMPILE_IN_BUILD_TYPE})
-        cuda_compile_ptx(CU_PROGRAM_FILES_PTXS ${CU_PROGRAM_FILES})
-        list(APPEND PROGRAM_FILES ${CU_PROGRAM_FILES_PTXS})
-    else()
-        list(APPEND PROGRAM_FILES ${CU_PROGRAM_FILES})
+    # NOTE: build-time PTX compilation relied on the removed FindCUDA (cuda_compile_ptx) and is no longer
+    # supported; CUDA sources are always passed on as source (compiled at runtime through NVRTC).
+    if (COMPILE_IN_BUILD_TYPE)
+        message(WARNING "COMPILE_IN_BUILD_TYPE is not supported anymore (FindCUDA removed), CUDA programs are compiled at runtime.")
     endif()
+    list(APPEND PROGRAM_FILES ${CU_PROGRAM_FILES})
     
     set(program_template_h ${EMBED_FILE_TEMPLATE_DIR}/program_template.h.in)
     set(program_template_cpp ${EMBED_FILE_TEMPLATE_DIR}/program_template.cpp.in)
     
-    set(CU_INCLUDE_PATH "${CUDA_INCLUDE_DIRS}")
+    # CUDA include dir for runtime (NVRTC) compilation. create_programs() may be called from a directory
+    # that has not looked for the toolkit, so look it up here when needed.
+    if (NOT CUDAToolkit_INCLUDE_DIRS)
+        find_package(CUDAToolkit QUIET)
+    endif()
+    set(CU_INCLUDE_PATH "")
+    if (CUDAToolkit_INCLUDE_DIRS)
+        list(GET CUDAToolkit_INCLUDE_DIRS 0 CU_INCLUDE_PATH)
+    endif()
     set (PROGRAM_FILES_DESCRIPTORS ".cl|OpenCL|SOURCE|\"-I \\\"${PROGRAM_RUNTIME_SOURCE_DIR}\\\"\"" 
         ".cu|CUDA|SOURCE|\"--gpu-architecture=compute_52+--include-path=\\\"${CU_INCLUDE_PATH}\\\"+--include-path=\\\"${PROGRAM_RUNTIME_SOURCE_DIR}\\\"\"" 
         ".cu.ptx|CUDA|BINARY|\"\"")

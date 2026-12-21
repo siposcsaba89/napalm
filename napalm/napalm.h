@@ -175,31 +175,37 @@ namespace napalm
         }
         int32_t area() const { return x * y* z; }
 
-        bool operator ==(const ImgRegion & o)
+        bool operator ==(const ImgRegion & o) const
         {
             return o.x == x && o.y == y && o.z == z;
         }
 
-        bool operator !=(const ImgRegion & o)
+        bool operator !=(const ImgRegion & o) const
         {
             return !(*this == o);
         }
 
-        bool operator < (const ImgRegion & o)
+        // NOTE: these are containment tests, NOT a strict weak ordering.
+        // a < b  : a is smaller than b in at least one dimension
+        //          (a cannot hold b -> reallocate when `current < required`)
+        // a >= b : a is at least as large as b in every dimension (a can hold b)
+        // a > b  : b < a (b is smaller than a in at least one dimension)
+        // a <= b : b >= a (b can hold a)
+        bool operator < (const ImgRegion & o) const
         {
-            return o.x < x || o.y < y || o.z < z;
+            return x < o.x || y < o.y || z < o.z;
         }
-        bool operator > (const ImgRegion & o)
+        bool operator > (const ImgRegion & o) const
         {
-            return o.x > x && o.y > y && o.z > z;
+            return o < *this;
         }
-        bool operator >= (const ImgRegion & o)
+        bool operator >= (const ImgRegion & o) const
         {
             return !(*this < o);
         }
-        bool operator <= (const ImgRegion & o)
+        bool operator <= (const ImgRegion & o) const
         {
-            return !(*this > o);
+            return !(o < *this);
         }
 
     };

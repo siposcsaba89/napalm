@@ -193,12 +193,15 @@ namespace napalm
 
             cl_int err = clEnqueueNDRangeKernel(m_ctx->getCQ(command_queue), m_kernel, 3, global_w_offset,
                 global_w_size, local_w_size, 0, nullptr, nullptr);
-
+            handleError(err, "OpenCL Enqueue ND range kernel");
         }
         CLKernel::~CLKernel()
         {
-            cl_int err = clReleaseKernel(m_kernel);
-            handleError(err, "OpenCL Release kernel object");
+            if (m_kernel != nullptr)
+            {
+                cl_int err = clReleaseKernel(m_kernel);
+                handleError(err, "OpenCL Release kernel object");
+            }
         }
     }
 }

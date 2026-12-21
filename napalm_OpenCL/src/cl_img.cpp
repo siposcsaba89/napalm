@@ -308,7 +308,8 @@ namespace napalm
 
         CLImg::~CLImg()
         {
-            clReleaseMemObject(m_buffer);
+            if (m_buffer != nullptr)
+                clReleaseMemObject(m_buffer);
         }
     }
 }

@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.0)
+cmake_minimum_required(VERSION 3.20)
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 project(napalm_CUDA)
 
@@ -9,38 +9,13 @@ option(CUDA_RUNTIME_COMPILE "Runtime compile cuda kernels!" ON)
 option(BUILD_WITH_GL_SHARING_ENABLED "Build with opengl sharing enabled (glew, egl/es2 required)" ON)
 
 
-find_package(CUDA REQUIRED)
-        
-#add_definitions(-DCUDA_API_PER_THREAD_DEFAULT_STREAM)
-#set (CUDA_GENERATED_OUTPUT_DIR ${CMAKE_CURRENT_BINARY_DIR}/bin)
+find_package(CUDAToolkit REQUIRED)
 
-#set(CUDA_NVCC_FLAGS ${CUDA_NVCC_FLAGS};-gencode arch=compute_50,code=sm_50)
-#list(APPEND CUDA_NVCC_FLAGS "--use_fast_math")
-add_library(::cuda SHARED IMPORTED)
-find_library(CUDA_DRIVER_API NAMES cuda PATHS 
-    ${CUDA_TOOLKIT_ROOT_DIR}/lib/x64/
-    ${CUDA_TOOLKIT_ROOT_DIR}/lib64/
-    ${CUDA_TOOLKIT_ROOT_DIR}/lib64/stubs/
-    NO_DEFAULT_PATH)
-if (NOT CUDA_DRIVER_API)
-    message(FATAL_ERROR "Coud not find cuda driver api library!")
+# CUDA driver API (cuda.lib) is always required; NVRTC only for runtime compilation of kernels.
+if (CUDA_RUNTIME_COMPILE AND NOT TARGET CUDA::nvrtc)
+    message(STATUS "Could not find cuda nvrtc library! Disabling runtime compilation.")
+    set(CUDA_RUNTIME_COMPILE 0)
 endif()
-set_property(TARGET ::cuda PROPERTY IMPORTED_IMPLIB_RELEASE ${CUDA_DRIVER_API})
-set_property(TARGET ::cuda PROPERTY IMPORTED_LOCATION_RELEASE ${CUDA_DRIVER_API})
-if (CUDA_RUNTIME_COMPILE)
-    find_library(CUDA_NVRTC_API NAMES nvrtc PATHS ${CUDA_TOOLKIT_ROOT_DIR}/lib/x64/ NO_DEFAULT_PATH)
-    if (NOT CUDA_NVRTC_API)
-        message(STATUS "Coud not find cuda nvrtc library! Disabling runtime compilation.")
-        set(CUDA_RUNTIME_COMPILE 0)
-    else()
-        set_property(TARGET ::cuda PROPERTY IMPORTED_LINK_INTERFACE_LIBRARIES_RELEASE ${CUDA_NVRTC_API})
-    endif()
-endif()
-set_property(TARGET ::cuda PROPERTY IMPORTED_CONFIGURATIONS RELEASE)
-set_property(TARGET ::cuda PROPERTY INTERFACE_INCLUDE_DIRECTORIES
-    $<INSTALL_INTERFACE:${CUDA_INCLUDE_DIRS}>  # <prefix>/include/mylib
-    $<BUILD_INTERFACE:${CUDA_INCLUDE_DIRS}>  # <prefix>/include/mylib
-)
 
 
 set(PUBLIC_HDRS
@@ -114,9 +89,13 @@ endif()
 source_group(napalm_CUDA FILES ${PUBLIC_HDRS})
 
 if (BUILD_SHARED_LIBS)
-    target_link_libraries(${PROJECT_NAME} PRIVATE ::cuda)
+    set(NAPALM_CUDA_LINK_SCOPE PRIVATE)
 else()
-    target_link_libraries(${PROJECT_NAME} PUBLIC ::cuda)
+    set(NAPALM_CUDA_LINK_SCOPE PUBLIC)
+endif()
+target_link_libraries(${PROJECT_NAME} ${NAPALM_CUDA_LINK_SCOPE} CUDA::cuda_driver)
+if (CUDA_RUNTIME_COMPILE)
+    target_link_libraries(${PROJECT_NAME} ${NAPALM_CUDA_LINK_SCOPE} CUDA::nvrtc)
 endif()
 
 if (CUDA_RUNTIME_COMPILE)

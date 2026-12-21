@@ -1,6 +1,11 @@
 #include "cl_utils.h"
 #include <assert.h>
 #include <string>
+// Newer Khronos headers define CL_UNORM_INT24 in cl_gl.h (cl_khr_gl_depth_images)
+#include <CL/cl_gl.h>
+#ifndef CL_UNORM_INT24
+#define CL_UNORM_INT24 0x10DF
+#endif
 #include <fstream>
 #include <streambuf>
 
@@ -54,12 +59,12 @@ int32_t napalm::cl::getCLMemFlag(MemFlag mem_flag)
         ret = ret | CL_MEM_WRITE_ONLY;
     if (napalm::MEM_FLAG_READ_ONLY & mem_flag)
         ret = ret | CL_MEM_READ_ONLY;
-    if (napalm::MEM_FLAG_USE_HOST_PTR & mem_flag)
-        ret = ret | CL_MEM_USE_HOST_PTR;
-    if (napalm::MEM_FLAG_ALLOC_HOST_PTR & mem_flag)
+    // The backend never passes a host pointer to clCreateBuffer/clCreateImage (host data is
+    // uploaded with a write after creation), so CL_MEM_USE_HOST_PTR / CL_MEM_COPY_HOST_PTR
+    // would yield CL_INVALID_HOST_PTR. USE_HOST_PTR is translated to ALLOC_HOST_PTR,
+    // COPY_HOST_PTR is dropped (the data is copied by the post-creation write).
+    if ((napalm::MEM_FLAG_USE_HOST_PTR | napalm::MEM_FLAG_ALLOC_HOST_PTR) & mem_flag)
         ret = ret | CL_MEM_ALLOC_HOST_PTR;
-    if (napalm::MEM_FLAG_COPY_HOST_PTR & mem_flag)
-        ret = ret | CL_MEM_COPY_HOST_PTR;
 
     return ret;
 }
@@ -82,7 +87,7 @@ int32_t napalm::cl::getCLMapFlag(MapMode map_mode)
         assert(false && "Invalid Map flag!!!");
         break;
     }
-    return int32_t();
+    return ret;
 }
 
 cl_channel_type napalm::cl::getCLDataType(DataType data_type)

@@ -36,7 +36,7 @@ namespace napalm {
             virtual ArgumentPropereties getARgumentPropereties() const override;
             virtual ~CUDABuffer();
         private:
-            mutable CUdeviceptr m_buffer;
+            mutable CUdeviceptr m_buffer = 0;
             const CUDAContext * m_ctx;
             void * m_map_address = nullptr;
         };

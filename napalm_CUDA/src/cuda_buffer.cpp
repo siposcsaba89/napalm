@@ -19,13 +19,15 @@ namespace napalm
                 res = cuMemAllocManaged(&m_buffer, size, CU_MEM_ATTACH_GLOBAL);
             else
                 res = cuMemAlloc(&m_buffer, size);
-            if (host_ptr != nullptr && (flag & MEM_FLAG_COPY_HOST_PTR))
-                write(host_ptr, SYNC_MODE_BLOCKING, 0);
-            handleError(res, "CUDA Buffer creating!");
-            m_map_address = (void*)m_buffer;
+            if (res != CUDA_SUCCESS)
+                m_buffer = 0;
             if (err != nullptr)
                 *err = int32_t(res);
+            handleError(res, "CUDA Buffer creating!");
+            m_map_address = (void*)m_buffer;
             mem_flag = flag;
+            if (host_ptr != nullptr && (flag & MEM_FLAG_COPY_HOST_PTR))
+                write(host_ptr, SYNC_MODE_BLOCKING, 0);
         }
 
         void CUDABuffer::write(const void * data,
@@ -45,7 +47,7 @@ namespace napalm
             if (block_queue == SYNC_MODE_BLOCKING)
                 res = cuMemcpyHtoD(m_buffer + offset, data, size);
             else
-                res = cuMemcpyHtoDAsync(m_buffer, data, size, m_ctx->getCQ(command_queue));
+                res = cuMemcpyHtoDAsync(m_buffer + offset, data, size, m_ctx->getCQ(command_queue));
             handleError(res, "CUDA Write buffer!");
         }
 
@@ -64,10 +66,10 @@ namespace napalm
         {
             CUresult res = CUDA_SUCCESS;
             if (block_queue == SYNC_MODE_BLOCKING)
-                res = cuMemcpyDtoH(data, m_buffer, size);
+                res = cuMemcpyDtoH(data, m_buffer + offset, size);
             else
                 res = cuMemcpyDtoHAsync(data, m_buffer + offset, size, m_ctx->getCQ(command_queue));
-            handleError(res, "CUDA Write buffer!");
+            handleError(res, "CUDA Read buffer!");
         }
 
         void * CUDABuffer::map(MapMode mode,
@@ -106,8 +108,12 @@ namespace napalm
 
         CUDABuffer::~CUDABuffer()
         {
-            CUresult res = cuMemFree(m_buffer);
-            handleError(res, "cuda memory free");
+            if (m_buffer != 0)
+            {
+                CUresult res = cuMemFree(m_buffer);
+                handleError(res, "cuda memory free");
+                m_buffer = 0;
+            }
         }
 
     }

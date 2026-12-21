@@ -36,9 +36,10 @@ NAPALM_OPENCL_EXPORT napalm::PlatformAndDeviceInfo * getPlatformAndDeviceInfoOpe
 #else
             std::strcpy(ret.platforms[i], platform_name.c_str());
 #endif
-            cl_uint num_devices;
+            cl_uint num_devices = 0;
             clGetDeviceIDs(platform_ids[i], CL_DEVICE_TYPE_ALL, 0, nullptr, &num_devices);
             ret.num_devices[i] = int32_t(num_devices);
+            ret.device_names[i] = nullptr;
             if (num_devices > 0)
             {
                 std::vector<cl_device_id> devices(num_devices);

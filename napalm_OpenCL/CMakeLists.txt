@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.0)
+cmake_minimum_required(VERSION 3.20)
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 project(napalm_OpenCL)
 
@@ -8,15 +8,11 @@ set(CMAKE_CXX_STANDARD_REQUIRED TRUE)
 option(BUILD_WITH_GL_SHARING_ENABLED "Build with opengl sharing enabled (glew, egl/es2 required)" ON)
 
 
-find_package(OpenCL REQUIRED)
-add_library(::opencl SHARED IMPORTED)
-set_property(TARGET ::opencl PROPERTY IMPORTED_IMPLIB_RELEASE ${OpenCL_LIBRARY})
-set_property(TARGET ::opencl PROPERTY IMPORTED_LOCATION_RELEASE ${OpenCL_LIBRARY})
-set_property(TARGET ::opencl PROPERTY IMPORTED_CONFIGURATIONS RELEASE)
-set_property(TARGET ::opencl PROPERTY INTERFACE_INCLUDE_DIRECTORIES
-    $<INSTALL_INTERFACE:${OpenCL_INCLUDE_DIR}>  # <prefix>/include/mylib
-    $<BUILD_INTERFACE:${OpenCL_INCLUDE_DIR}>  # <prefix>/include/mylib
-)
+# Prefer the vcpkg/Khronos config package (config-aware OpenCL::OpenCL target); fall back to FindOpenCL module.
+find_package(OpenCL CONFIG QUIET)
+if (NOT OpenCL_FOUND)
+    find_package(OpenCL REQUIRED)
+endif()
 
 
 set(PUBLIC_HDRS
@@ -90,9 +86,9 @@ endif()
 source_group(napalm_OpenCL FILES ${PUBLIC_HDRS})
 
 if (BUILD_SHARED_LIBS)
-    target_link_libraries(${PROJECT_NAME} PRIVATE ::opencl)
+    target_link_libraries(${PROJECT_NAME} PRIVATE OpenCL::OpenCL)
 else()
-    target_link_libraries(${PROJECT_NAME} PUBLIC ::opencl)
+    target_link_libraries(${PROJECT_NAME} PUBLIC OpenCL::OpenCL)
 endif()
 
 include(GenerateExportHeader)

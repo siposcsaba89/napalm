@@ -24,6 +24,9 @@ namespace napalm
             if (err != nullptr)
                 *err = int32_t(err_);
             mem_flag = flag;
+            // USE_HOST_PTR is created as ALLOC_HOST_PTR (see getCLMemFlag), keep map() valid
+            if (flag & MEM_FLAG_USE_HOST_PTR)
+                mem_flag = MemFlag(int(flag) | MEM_FLAG_ALLOC_HOST_PTR);
             if (host_ptr)
                 write(host_ptr, SYNC_MODE_BLOCKING, 0);
         }
@@ -130,7 +133,8 @@ namespace napalm
 
         CLBuffer::~CLBuffer()
         {
-            clReleaseMemObject(m_buffer);
+            if (m_buffer != nullptr)
+                clReleaseMemObject(m_buffer);
         }
 
     }

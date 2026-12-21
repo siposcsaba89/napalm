@@ -38,7 +38,7 @@ namespace napalm {
             virtual void unmapGLImage();
             virtual ~CLImg();
         private:
-            cl_mem m_buffer;
+            cl_mem m_buffer = nullptr;
             const OpenCLContext * m_ctx;
             void * m_map_address = nullptr;
             int32_t m_gl_texture_id = -1;

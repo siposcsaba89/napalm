@@ -35,7 +35,9 @@ namespace napalm {
                 }
             }
             int num_devices;
+            num_devices = 0;
             res =  cuDeviceGetCount(&num_devices);
+            handleError(res, "Cuda get device count");
             if (num_devices == 0)
             {
                 assert(false && "Not found any devices");
@@ -58,7 +60,12 @@ namespace napalm {
             printf("Selected device name: %s \n",
                 dev_name.c_str());
 
+#if CUDA_VERSION >= 13000
+            // CUDA 13 maps cuCtxCreate to cuCtxCreate_v4, which takes an extra (optional) params pointer
+            res = cuCtxCreate(&m_cuda_context, nullptr, CU_CTX_MAP_HOST | CU_CTX_SCHED_BLOCKING_SYNC, m_cuda_device_id);
+#else
             res = cuCtxCreate(&m_cuda_context, CU_CTX_MAP_HOST | CU_CTX_SCHED_BLOCKING_SYNC, m_cuda_device_id);
+#endif
             handleError(res, "Cuda ctx create");
 
 

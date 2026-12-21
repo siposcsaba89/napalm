@@ -36,7 +36,7 @@ namespace napalm {
 			virtual ArgumentPropereties getARgumentPropereties() const override;
             virtual ~CLBuffer();
         private:
-            mutable cl_mem m_buffer;
+            mutable cl_mem m_buffer = nullptr;
             const OpenCLContext * m_ctx;
             void * m_map_address = nullptr;
         };

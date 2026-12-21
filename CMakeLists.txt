@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.0)
+cmake_minimum_required(VERSION 3.20)
 
 
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
@@ -48,6 +48,8 @@ if (BUILD_SHARED_LIBS)
 endif()
 set_target_properties(${PROJECT_NAME} PROPERTIES DEBUG_POSTFIX _d)
 set_target_properties(${PROJECT_NAME} PROPERTIES RELWITHDEBINFO_POSTFIX _rd)
+# Lets the runtime backend loader (napalm.cpp) pick the same postfix the backend libs were built with.
+target_compile_definitions(${PROJECT_NAME} PRIVATE NAPALM_LIB_POSTFIX="$<$<CONFIG:Debug>:_d>$<$<CONFIG:RelWithDebInfo>:_rd>")
 set_target_properties(${PROJECT_NAME} PROPERTIES FOLDER libs)
 
 if (MSVC)
@@ -57,19 +59,24 @@ endif()
 include(GenerateExportHeader)
 generate_export_header(${PROJECT_NAME} EXPORT_FILE_NAME ${CMAKE_BINARY_DIR}/gen/${PROJECT_NAME}/${PROJECT_NAME}_export.h)
 if (WITH_OpenCL)
-    find_package(OpenCL REQUIRED)
+    # Prefer the vcpkg/Khronos config package (config-aware OpenCL::OpenCL target,
+    # correct Debug/Release libs); fall back to CMake's FindOpenCL module.
+    find_package(OpenCL CONFIG QUIET)
+    if (NOT OpenCL_FOUND)
+        find_package(OpenCL REQUIRED)
+    endif()
     if (OpenCL_FOUND)
-        message(STATUS "Building with OpenCL, ${OpenCL_LIBRARIES}")
+        message(STATUS "Building with OpenCL")
         add_subdirectory(napalm_OpenCL)
     endif(OpenCL_FOUND)
 endif()
 
 if(WITH_CUDA)
-    find_package(CUDA QUIET)
-    if (CUDA_FOUND)
+    find_package(CUDAToolkit QUIET)
+    if (CUDAToolkit_FOUND)
         message(STATUS "Building with CUDA")
         add_subdirectory(napalm_CUDA)
-    endif(CUDA_FOUND)
+    endif(CUDAToolkit_FOUND)
 endif()
 
 
@@ -132,15 +139,21 @@ if (BUILD_EXAMPLES)
     #file (GLOB SRCS samples/simple.cpp)
     #find_package(OpenCV REQUIRED)
     add_executable(napalm_simple samples/simple.cpp)
-	set (PROGRAMS samples/simple.cl samples/simple.cu)
-	set(EMBED_PROGRAM_FILES FALSE)
-	set(COMPILE_IN_BUILD_TYPE_IF_POSSIBLE FALSE)
-    set(PROGRAM_RUNTIME_SOURCE_DIR "./alma/korte/")
-	create_programs("${PROGRAMS}"
-		output napalm_simple 
-        COMPILE_IN_BUILD_TYPE_IF_POSSIBLE 
-        ${EMBED_PROGRAM_FILES}
-        ${PROGRAM_RUNTIME_SOURCE_DIR}
+    set (PROGRAMS samples/simple.cl samples/simple.cu)
+    # Embed the sample kernels into the executable by default, so it runs from any directory.
+    # Turn off to load them from the source tree at runtime (handy while editing kernels).
+    option(NAPALM_EMBED_SAMPLE_PROGRAMS "Embed napalm sample kernels into the executable" ON)
+    set(COMPILE_IN_BUILD_TYPE_IF_POSSIBLE FALSE)
+    if (NAPALM_EMBED_SAMPLE_PROGRAMS)
+        set(SAMPLE_PROGRAM_RUNTIME_SOURCE_DIR ".")
+    else()
+        set(SAMPLE_PROGRAM_RUNTIME_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/samples")
+    endif()
+    create_programs("${PROGRAMS}"
+        output napalm_simple
+        ${COMPILE_IN_BUILD_TYPE_IF_POSSIBLE}
+        ${NAPALM_EMBED_SAMPLE_PROGRAMS}
+        ${SAMPLE_PROGRAM_RUNTIME_SOURCE_DIR}
         )
     set_target_properties(napalm_simple PROPERTIES DEBUG_POSTFIX _d)
     set_target_properties(napalm_simple PROPERTIES RELWITHDEBINFO_POSTFIX _rd)
