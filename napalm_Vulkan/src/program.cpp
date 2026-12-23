@@ -275,9 +275,4 @@ namespace napalm::vulkan
             kernel = std::make_unique<VulkanKernel>(m_context, m_shader, m_module, kernel_name);
         return *kernel;
     }
-
-    ProgramBinary VulkanProgram::getBinary()
-    {
-        return {reinterpret_cast<const char *>(m_code.data()), m_code.size() * sizeof(uint32_t)};
-    }
 }

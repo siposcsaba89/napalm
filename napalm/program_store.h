@@ -17,7 +17,7 @@ namespace napalm
         static NAPALM_EXPORT ProgramStore * create(Context * dev_ctx);
         /// Throws when addProgram was not called before.
         NAPALM_EXPORT Program * getProgram(const std::string & name);
-        /// Compiles the program, or takes it from the cache folder of the context.
+        /// Returns the program that was added first under this name.
         NAPALM_EXPORT Program * addProgram(const std::string & name, const ProgramData & data);
         NAPALM_EXPORT const Context * getContext() const;
     private:

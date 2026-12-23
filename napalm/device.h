@@ -28,14 +28,10 @@ namespace napalm
         DeviceId id;
         DeviceType type = DeviceType::Other;
         std::string name;
-        std::string platform_vendor;
-        std::string platform_version;
+        std::string platform_vendor; /// the name of the driver
         std::string device_version;
-        std::string language_version;
         std::string driver_version;
         bool is_available = false;
-        bool has_images = false;
-        bool has_compiler = false;
         bool shares_memory_with_cpu = false; /// integrated graphics
         uint64_t global_memory = 0; /// bytes
         uint64_t local_memory = 0; /// bytes

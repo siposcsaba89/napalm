@@ -43,8 +43,6 @@ namespace napalm::vulkan
         ~VulkanProgram() override;
 
         Kernel & getKernel(const char * kernel_name) override;
-        bool getStatus() const override { return true; }
-        ProgramBinary getBinary() override;
     private:
         VulkanContext & m_context;
         std::vector<uint32_t> m_code;

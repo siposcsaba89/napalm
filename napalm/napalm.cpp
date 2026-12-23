@@ -10,9 +10,6 @@
 #include <dlfcn.h>
 #endif
 
-#ifdef BUILD_TIME_LINK_TO_NAPALM_OPENCL
-#include <napalm/opencl/create.h>
-#endif
 #ifdef BUILD_TIME_LINK_TO_NAPALM_VULKAN
 #include <napalm/vulkan/create.h>
 #endif
@@ -72,7 +69,6 @@ namespace napalm
 
     class BackendLoader
     {
-        typedef PlatformAndDeviceInfo*(*get_info_func)();
         typedef void(*list_devices_func)(std::vector<DeviceInfo> & devices);
         typedef Context*(*create_context_func)(const ContextOptions & options);
         BackendLoader(const BackendLoader &) = delete;
@@ -80,15 +76,6 @@ namespace napalm
     public:
         BackendLoader(const std::string & backend)
         {
-#if BUILD_TIME_LINK_TO_NAPALM_OPENCL
-            if (backend == "OpenCL" && BUILD_TIME_LINK_TO_NAPALM_OPENCL == 1)
-            {
-                get_info = getPlatformAndDeviceInfoOpenCL;
-                list_devices = listDevicesOpenCL;
-                create_context = createContextOpenCL;
-                return;
-            }
-#endif
 #ifdef BUILD_TIME_LINK_TO_NAPALM_VULKAN
             if (backend == "Vulkan")
             {
@@ -108,7 +95,6 @@ namespace napalm
 #endif
             if (!library)
                 throw Error("cannot load the library " + library_name);
-            get_info = find<get_info_func>("getPlatformAndDeviceInfo" + backend);
             list_devices = find<list_devices_func>("listDevices" + backend);
             create_context = find<create_context_func>("createContext" + backend);
             if (!list_devices || !create_context)
@@ -121,11 +107,6 @@ namespace napalm
         ~BackendLoader()
         {
             close();
-        }
-
-        PlatformAndDeviceInfo* getPlatformAndDeviceInfo() const
-        {
-            return get_info();
         }
 
         std::vector<DeviceInfo> listDevices() const
@@ -161,7 +142,6 @@ namespace napalm
 #endif
         }
 
-        get_info_func get_info = nullptr;
         list_devices_func list_devices = nullptr;
         create_context_func create_context = nullptr;
 #ifdef WIN32
@@ -207,11 +187,6 @@ namespace napalm
         {
             return false;
         }
-    }
-
-    NAPALM_EXPORT PlatformAndDeviceInfo * getPlatformAndDeviceInfo(const char * api_type)
-    {
-        return BackendManager::getManager().getLoader(api_type).getPlatformAndDeviceInfo();
     }
 
     NAPALM_EXPORT std::vector<DeviceInfo> listDevices(const char * api_type)

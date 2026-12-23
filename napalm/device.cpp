@@ -18,10 +18,6 @@ namespace napalm
     {
         if (!device.is_available)
             return "it is not available";
-        if (!device.has_compiler)
-            return "it cannot compile kernels";
-        if (!device.has_images)
-            return "it does not support images";
         if (!device.missing.empty())
             return "it does not support " + device.missing;
         if (device.local_memory < requirements.local_memory)

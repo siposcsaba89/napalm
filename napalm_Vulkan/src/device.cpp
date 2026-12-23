@@ -84,7 +84,7 @@ namespace napalm::vulkan
         info.device_version = version(basic.apiVersion);
         info.driver_version = std::to_string(basic.driverVersion);
         info.shares_memory_with_cpu = basic.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;
-        info.is_available = info.has_images = info.has_compiler = true;
+        info.is_available = true;
         info.local_memory = basic.limits.maxComputeSharedMemorySize;
         info.max_work_group_size = basic.limits.maxComputeWorkGroupInvocations;
         info.max_image_width = info.max_image_height = int32_t(basic.limits.maxImageDimension2D);

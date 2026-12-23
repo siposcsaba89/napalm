@@ -16,7 +16,7 @@ DeviceInfo device(int32_t platform, DeviceType type, uint64_t memory = 1000)
     info.id = {platform, 0};
     info.type = type;
     info.name = "device " + std::to_string(platform);
-    info.is_available = info.has_images = info.has_compiler = true;
+    info.is_available = true;
     info.global_memory = memory;
     info.local_memory = 32768;
     info.max_work_group_size = 256;
@@ -49,12 +49,11 @@ TEST(ChooseDevice, TakesTheOneWithMoreMemoryBetweenEqualOnes)
 TEST(ChooseDevice, SkipsDevicesThatCannotRunTheKernels)
 {
     const DeviceInfo good = device(9, DeviceType::Cpu);
-    std::vector<DeviceInfo> bad(5, device(0, DeviceType::Gpu));
+    std::vector<DeviceInfo> bad(4, device(0, DeviceType::Gpu));
     bad[0].is_available = false;
-    bad[1].has_images = false;
-    bad[2].has_compiler = false;
-    bad[3].local_memory = 16199;
-    bad[4].max_work_group_size = 255;
+    bad[1].missing = "16-bit integers";
+    bad[2].local_memory = 16199;
+    bad[3].max_work_group_size = 255;
     for (const DeviceInfo & info : bad)
     {
         EXPECT_NE(napalm::whyUnusable(info, NEEDS), "");

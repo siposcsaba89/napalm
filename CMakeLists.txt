@@ -11,14 +11,11 @@ project(napalm)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED TRUE)
 
-option(WITH_OpenCL "Build napalm OpenCL backend" ON)
-option(BUILD_TIME_LINK_TO_NAPALM_OPENCL "Link to napalm_OpenCL in build time" OFF)
 option(WITH_Vulkan "Build napalm Vulkan backend" ON)
 option(BUILD_TIME_LINK_TO_NAPALM_VULKAN "Link to napalm_Vulkan in build time" OFF)
 
 
 if (NOT BUILD_SHARED_LIBS)
-    set(BUILD_TIME_LINK_TO_NAPALM_OPENCL ON CACHE BOOL "" FORCE)
     set(BUILD_TIME_LINK_TO_NAPALM_VULKAN ON CACHE BOOL "" FORCE)
 endif()
 
@@ -26,7 +23,6 @@ set_property(GLOBAL PROPERTY USE_FOLDERS On)
 
 set(PUBLIC_HEADERS
     napalm/napalm.h
-    napalm/context_manager.h
     napalm/device.h
     napalm/error.h
     napalm/program_cache.h
@@ -35,7 +31,6 @@ set(PUBLIC_HEADERS
 
 set(SRCS
     napalm/napalm.cpp
-    napalm/context_manager.cpp
     napalm/device.cpp
     napalm/program_cache.cpp
     napalm/program_store.cpp
@@ -61,18 +56,6 @@ endif()
 
 include(GenerateExportHeader)
 generate_export_header(${PROJECT_NAME} EXPORT_FILE_NAME ${CMAKE_BINARY_DIR}/gen/${PROJECT_NAME}/${PROJECT_NAME}_export.h)
-if (WITH_OpenCL)
-    # Prefer the vcpkg/Khronos config package (config-aware OpenCL::OpenCL target,
-    # correct Debug/Release libs); fall back to CMake's FindOpenCL module.
-    find_package(OpenCL CONFIG QUIET)
-    if (NOT OpenCL_FOUND)
-        find_package(OpenCL REQUIRED)
-    endif()
-    if (OpenCL_FOUND)
-        message(STATUS "Building with OpenCL")
-        add_subdirectory(napalm_OpenCL)
-    endif(OpenCL_FOUND)
-endif()
 if (WITH_Vulkan)
     add_subdirectory(napalm_Vulkan)
 endif()
@@ -89,11 +72,6 @@ target_include_directories(${PROJECT_NAME}
 set(TARGET_LINK_LIBRARIES_TYPE PUBLIC)
 if(BUILD_SHARED_LIB)
     set(TARGET_LINK_LIBRARIES_TYPE PRIVATE)
-endif()
-
-if (BUILD_TIME_LINK_TO_NAPALM_OPENCL AND TARGET ::napalm_OpenCL)
-    target_link_libraries(napalm ${TARGET_LINK_LIBRARIES_TYPE} ::napalm_OpenCL)
-	target_compile_definitions(napalm PRIVATE -DBUILD_TIME_LINK_TO_NAPALM_OPENCL)
 endif()
 
 if (BUILD_TIME_LINK_TO_NAPALM_VULKAN AND TARGET ::napalm_Vulkan)
@@ -132,35 +110,6 @@ install(FILES
     ${CMAKE_BINARY_DIR}/gen/${PROJECT_NAME}/${PROJECT_NAME}_export.h
 	${PUBLIC_HEADERS}
     DESTINATION include/napalm/napalm)
-
-option(BUILD_EXAMPLES "Build ${PROJECT_NAME} examples!" OFF)
-if (BUILD_EXAMPLES)
-    #file (GLOB SRCS samples/simple.cpp)
-    #find_package(OpenCV REQUIRED)
-    add_executable(napalm_simple samples/simple.cpp)
-    set (PROGRAMS samples/simple.cl)
-    # Embed the sample kernels into the executable by default, so it runs from any directory.
-    # Turn off to load them from the source tree at runtime (handy while editing kernels).
-    option(NAPALM_EMBED_SAMPLE_PROGRAMS "Embed napalm sample kernels into the executable" ON)
-    set(COMPILE_IN_BUILD_TYPE_IF_POSSIBLE FALSE)
-    if (NAPALM_EMBED_SAMPLE_PROGRAMS)
-        set(SAMPLE_PROGRAM_RUNTIME_SOURCE_DIR ".")
-    else()
-        set(SAMPLE_PROGRAM_RUNTIME_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/samples")
-    endif()
-    create_programs("${PROGRAMS}"
-        output napalm_simple
-        ${COMPILE_IN_BUILD_TYPE_IF_POSSIBLE}
-        ${NAPALM_EMBED_SAMPLE_PROGRAMS}
-        ${SAMPLE_PROGRAM_RUNTIME_SOURCE_DIR}
-        )
-    set_target_properties(napalm_simple PROPERTIES DEBUG_POSTFIX _d)
-    set_target_properties(napalm_simple PROPERTIES RELWITHDEBINFO_POSTFIX _rd)
-    set_target_properties(napalm_simple PROPERTIES FOLDER examples)
-    #target_include_directories(napalm_sim PRIVATE ${OpenCV_INCLUDE_DIRS})
-    target_link_libraries(napalm_simple PRIVATE ::napalm)#${OpenCV_LIBRARIES}
-    install(TARGETS napalm_simple DESTINATION bin)
-endif()
 
 option(BUILD_UNIT_TESTS "Build the unit tests that need no GPU, requires gtest" OFF)
 if (BUILD_UNIT_TESTS)

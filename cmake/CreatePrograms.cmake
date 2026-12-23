@@ -1,6 +1,5 @@
 
 set(EMBED_FILE_TEMPLATE_DIR "${CMAKE_CURRENT_LIST_DIR}" CACHE INTERNAL "Directory containing template PROGRAM_FILES")
-# TODO extension map to decide which file belongs which API and Binary or Source type, like ".cl:OpenCL:SOURCE"
 function(create_programs PROGRAM_FILES_IN output target COMPILE_IN_BUILD_TYPE)
 
     set (EMBED_PROGRAM_FILES TRUE)
@@ -49,8 +48,7 @@ function(create_programs PROGRAM_FILES_IN output target COMPILE_IN_BUILD_TYPE)
     set(program_template_h ${EMBED_FILE_TEMPLATE_DIR}/program_template.h.in)
     set(program_template_cpp ${EMBED_FILE_TEMPLATE_DIR}/program_template.cpp.in)
     
-    set (PROGRAM_FILES_DESCRIPTORS ".cl|OpenCL|SOURCE|\"-I \\\"${PROGRAM_RUNTIME_SOURCE_DIR}\\\"\"")
-    list(APPEND PROGRAM_FILES_DESCRIPTORS ".spv|Vulkan|BINARY|\"\"")
+    set(PROGRAM_FILES_DESCRIPTORS ".spv|Vulkan|BINARY|\"\"")
     if (DEFINED ARGV6)
         set (PROGRAM_FILES_DESCRIPTORS ${ARGV6})
     endif()
