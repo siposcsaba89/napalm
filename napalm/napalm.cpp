@@ -13,6 +13,9 @@
 #ifdef BUILD_TIME_LINK_TO_NAPALM_OPENCL
 #include <napalm/opencl/create.h>
 #endif
+#ifdef BUILD_TIME_LINK_TO_NAPALM_VULKAN
+#include <napalm/vulkan/create.h>
+#endif
 
 
 namespace napalm
@@ -86,6 +89,14 @@ namespace napalm
                 return;
             }
 #endif
+#ifdef BUILD_TIME_LINK_TO_NAPALM_VULKAN
+            if (backend == "Vulkan")
+            {
+                list_devices = listDevicesVulkan;
+                create_context = createContextVulkan;
+                return;
+            }
+#endif
             // NAPALM_LIB_POSTFIX (e.g. "_d", "_rd") is defined by the build system per configuration
             // (Debug -> _d, RelWithDebInfo -> _rd, Release -> empty).
 #ifdef WIN32
@@ -100,7 +111,7 @@ namespace napalm
             get_info = find<get_info_func>("getPlatformAndDeviceInfo" + backend);
             list_devices = find<list_devices_func>("listDevices" + backend);
             create_context = find<create_context_func>("createContext" + backend);
-            if (!get_info || !list_devices || !create_context)
+            if (!list_devices || !create_context)
             {
                 close();
                 throw Error("the library " + library_name + " does not fit this version of napalm");
@@ -211,6 +222,13 @@ namespace napalm
     NAPALM_EXPORT Context* createContext(const char * api_type, const ContextOptions & options)
     {
         const BackendLoader & backend = BackendManager::getManager().getLoader(api_type);
+        const ProgramCache cache(options.cache_folder);
+        if (options.vulkan_device)
+        {
+            Context * context = backend.createContext(options);
+            context->setProgramCache(cache);
+            return context;
+        }
         ContextOptions chosen = options;
         const std::vector<DeviceInfo> devices = backend.listDevices();
         if (!chosen.device)
@@ -222,7 +240,7 @@ namespace napalm
         if (const std::string problem = whyUnusable(*device, chosen.requirements); !problem.empty())
             throw Error(device->name + " cannot be used: " + problem);
         Context * context = backend.createContext(chosen);
-        context->setProgramCache(ProgramCache(options.cache_folder));
+        context->setProgramCache(cache);
         return context;
     }
 

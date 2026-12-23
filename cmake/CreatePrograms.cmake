@@ -50,6 +50,7 @@ function(create_programs PROGRAM_FILES_IN output target COMPILE_IN_BUILD_TYPE)
     set(program_template_cpp ${EMBED_FILE_TEMPLATE_DIR}/program_template.cpp.in)
     
     set (PROGRAM_FILES_DESCRIPTORS ".cl|OpenCL|SOURCE|\"-I \\\"${PROGRAM_RUNTIME_SOURCE_DIR}\\\"\"")
+    list(APPEND PROGRAM_FILES_DESCRIPTORS ".spv|Vulkan|BINARY|\"\"")
     if (DEFINED ARGV6)
         set (PROGRAM_FILES_DESCRIPTORS ${ARGV6})
     endif()

@@ -13,10 +13,13 @@ set(CMAKE_CXX_STANDARD_REQUIRED TRUE)
 
 option(WITH_OpenCL "Build napalm OpenCL backend" ON)
 option(BUILD_TIME_LINK_TO_NAPALM_OPENCL "Link to napalm_OpenCL in build time" OFF)
+option(WITH_Vulkan "Build napalm Vulkan backend" ON)
+option(BUILD_TIME_LINK_TO_NAPALM_VULKAN "Link to napalm_Vulkan in build time" OFF)
 
 
 if (NOT BUILD_SHARED_LIBS)
     set(BUILD_TIME_LINK_TO_NAPALM_OPENCL ON CACHE BOOL "" FORCE)
+    set(BUILD_TIME_LINK_TO_NAPALM_VULKAN ON CACHE BOOL "" FORCE)
 endif()
 
 set_property(GLOBAL PROPERTY USE_FOLDERS On) 
@@ -70,6 +73,9 @@ if (WITH_OpenCL)
         add_subdirectory(napalm_OpenCL)
     endif(OpenCL_FOUND)
 endif()
+if (WITH_Vulkan)
+    add_subdirectory(napalm_Vulkan)
+endif()
 
 
 
@@ -88,6 +94,11 @@ endif()
 if (BUILD_TIME_LINK_TO_NAPALM_OPENCL AND TARGET ::napalm_OpenCL)
     target_link_libraries(napalm ${TARGET_LINK_LIBRARIES_TYPE} ::napalm_OpenCL)
 	target_compile_definitions(napalm PRIVATE -DBUILD_TIME_LINK_TO_NAPALM_OPENCL)
+endif()
+
+if (BUILD_TIME_LINK_TO_NAPALM_VULKAN AND TARGET ::napalm_Vulkan)
+    target_link_libraries(napalm ${TARGET_LINK_LIBRARIES_TYPE} ::napalm_Vulkan)
+    target_compile_definitions(napalm PRIVATE BUILD_TIME_LINK_TO_NAPALM_VULKAN)
 endif()
 
 if (UNIX)
@@ -160,4 +171,14 @@ if (BUILD_UNIT_TESTS)
     target_link_libraries(napalm_tests PRIVATE ::napalm GTest::gtest GTest::gtest_main)
     set_target_properties(napalm_tests PROPERTIES DEBUG_POSTFIX _d RELWITHDEBINFO_POSTFIX _rd FOLDER tests)
     gtest_discover_tests(napalm_tests)
+
+    if (TARGET ::napalm_Vulkan)
+        # ctest -LE gpu leaves these out
+        add_executable(napalm_gpu_tests tests/test_vulkan.cpp)
+        create_programs("tests/kernels/numbers.spv" output napalm_gpu_tests FALSE)
+        target_include_directories(napalm_gpu_tests PRIVATE napalm_Vulkan/src)
+        target_link_libraries(napalm_gpu_tests PRIVATE ::napalm ::napalm_Vulkan GTest::gtest GTest::gtest_main)
+        set_target_properties(napalm_gpu_tests PROPERTIES DEBUG_POSTFIX _d RELWITHDEBINFO_POSTFIX _rd FOLDER tests)
+        gtest_discover_tests(napalm_gpu_tests PROPERTIES LABELS gpu RESOURCE_LOCK gpu)
+    endif()
 endif()

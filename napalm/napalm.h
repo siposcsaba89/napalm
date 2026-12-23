@@ -12,6 +12,11 @@
 #include "program_cache.h"
 #include "program_store.h"
 
+namespace napalm::vulkan
+{
+    struct SharedDevice;
+}
+
 namespace napalm
 {
     enum MapMode
@@ -93,7 +98,7 @@ namespace napalm
         DataType data_type;
         ImgChannelFormat img_channel_format;
         ImageType img_type;
-        ImgFormat(ImgChannelFormat img_format = IMG_CHANNEL_FORMAT_INTENSITY, 
+        ImgFormat(ImgChannelFormat img_format = IMG_CHANNEL_FORMAT_R, 
             DataType img_data_type = DATA_TYPE_UNORM_INT8,
             ImageType image_type = IMAGE_TYPE_IMAGE2D) : 
             data_type(img_data_type), img_channel_format(img_format),
@@ -140,13 +145,13 @@ namespace napalm
             int32_t command_queue = 0) const = 0;
         virtual void * map(MapMode mode = MAP_MODE_READ, 
             SyncMode block_queue = SYNC_MODE_BLOCKING, 
-            int32_t command_queue = 0) = 0;
+            int32_t command_queue = 0) { throw Error("not supported"); }
         virtual void * map(MapMode mode, 
             size_t offset, 
             size_t size, 
             SyncMode block_queue = SYNC_MODE_BLOCKING, 
-            int32_t command_queue = 0) = 0;
-        virtual void unmap(int32_t command_queue = 0) = 0;
+            int32_t command_queue = 0) { throw Error("not supported"); }
+        virtual void unmap(int32_t command_queue = 0) {}
         virtual ArgumentPropereties getARgumentPropereties() const = 0;
         virtual ~Buffer() {}
     public:
@@ -236,20 +241,20 @@ namespace napalm
             int32_t command_queue = 0) const = 0;
         virtual void * map(MapMode mode = MAP_MODE_READ, 
             SyncMode block_queue = SYNC_MODE_BLOCKING,
-            int32_t command_queue = 0) = 0;
+            int32_t command_queue = 0) { throw Error("not supported"); }
         virtual void * map(MapMode mode, 
             const ImgRegion & origin,
             const ImgRegion & region, 
             SyncMode block_queue = SYNC_MODE_BLOCKING, 
-            int32_t command_queue = 0) = 0;
-        virtual void unmap(int32_t command_queue = 0) = 0;
+            int32_t command_queue = 0) { throw Error("not supported"); }
+        virtual void unmap(int32_t command_queue = 0) {}
         virtual ArgumentPropereties getARgumentPropereties() const = 0;
         virtual ArgumentPropereties getARgumentProperetiesWritable() = 0;
         virtual ~Img() {}
         /// returns the gl texture id, usable on only images created with MEM_FLAG_CREATE_GL_SHARED
-        virtual int32_t getGLTextureID() const = 0;
-        virtual void mapGLImage(int32_t command_queue = 0) = 0;
-        virtual void unmapGLImage() = 0;
+        virtual int32_t getGLTextureID() const { throw Error("not supported"); }
+        virtual void mapGLImage(int32_t command_queue = 0) { throw Error("not supported"); }
+        virtual void unmapGLImage() {}
     public:
         ImgRegion img_size;
         MemFlag mem_flag;
@@ -530,6 +535,7 @@ namespace napalm
         DeviceRequirements requirements;
         int32_t queue_count = 1;
         std::filesystem::path cache_folder = userCacheFolder() / "napalm"; /// for compiled kernels, empty: no cache
+        const vulkan::SharedDevice * vulkan_device = nullptr; /// used instead of an own one, see napalm/vulkan/device.h
         GLSharedInfo * window_data = nullptr; /// decides the device when it can share images with this window
     };
 

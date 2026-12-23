@@ -39,6 +39,7 @@ namespace napalm
         bool shares_memory_with_cpu = false; /// integrated graphics
         uint64_t global_memory = 0; /// bytes
         uint64_t local_memory = 0; /// bytes
+        std::string missing; /// what the kernels need and the device lacks, empty when nothing
         size_t max_work_group_size = 0;
         int32_t max_image_width = 0;
         int32_t max_image_height = 0;
