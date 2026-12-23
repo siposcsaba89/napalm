@@ -20,7 +20,7 @@ namespace napalm
         MEM_FLAG_READ_WRITE = 1 << 0,
         MEM_FLAG_WITE_ONLY = 1 << 1,
         MEM_FLAG_READ_ONLY = 1 << 2,
-        MEM_FLAG_USE_HOST_PTR = 1 << 3, // maybe needs to be removed, in cuda not trivial
+        MEM_FLAG_USE_HOST_PTR = 1 << 3,
         MEM_FLAG_ALLOC_HOST_PTR = 1 << 4,
         MEM_FLAG_COPY_HOST_PTR = 1 << 5,
         MEM_FLAG_HOST_WRITE_ONLY = 1 << 6,

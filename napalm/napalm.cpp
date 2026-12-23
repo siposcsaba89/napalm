@@ -6,10 +6,6 @@
 #include <dlfcn.h>
 #endif
 
-#ifdef BUILD_TIME_LINK_TO_NAPALM_CUDA
-#include <napalm/cuda/create.h>
-#endif
-
 #ifdef BUILD_TIME_LINK_TO_NAPALM_OPENCL
 #include <napalm/opencl/create.h>
 #endif
@@ -75,15 +71,6 @@ namespace napalm
         BackendLoader & operator = (const BackendLoader &) = delete;
         BackendLoader(const std::string & backend)
         {
-#if BUILD_TIME_LINK_TO_NAPALM_CUDA
-            if (backend == "CUDA" && BUILD_TIME_LINK_TO_NAPALM_CUDA == 1)
-            {
-                //get_info = napalm::cuda::getPlatformAndDeviceInfoCUDA;
-                get_info = getPlatformAndDeviceInfoCUDA;
-                create_context = createContextCUDA;
-                return;
-            }
-#endif
 #if BUILD_TIME_LINK_TO_NAPALM_OPENCL
             if (backend == "OpenCL" && BUILD_TIME_LINK_TO_NAPALM_OPENCL == 1)
             {

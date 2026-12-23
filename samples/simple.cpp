@@ -5,8 +5,7 @@
 int main()
 {
 
-    std::string platforms[] = { "CUDA", "OpenCL" };
-    //std::string platforms[] = { "OpenCL" };
+    std::string platforms[] = { "OpenCL" };
 
     for (auto & pl : platforms)
     {
@@ -72,32 +71,6 @@ int main()
                 napalm::ProgramData::DATA_TYPE_SOURCE_DATA,
                 "kernel void test_kernel(global unsigned char * src, global unsigned char * dst, int multiplier)"
                 "{dst[get_global_id(0)] = src[get_global_id(0)] * multiplier;}",
-                0
-            };
-            napalm::Program * prog = cl_ctx->createProgram(test_prog);
-            napalm::Kernel & test_kernel = prog->getKernel("test_kernel");
-            test_kernel(1, napalm::ImgRegion(16), napalm::ImgRegion(16),
-                *d_buff, *d_buff_out, multiplier);
-            cl_ctx->finish(1);
-            d_buff_out->read(buff2.data());
-            for (size_t i = 0; i < buff2.size(); ++i)
-            {
-                assert(buff2[i] == multiplier * buff[i] && "Kernel execution error");
-            }
-
-            std::cout << prog->getBinary().data << std::endl;
-            std::cout << prog->getBinary().binary_size << std::endl;
-            delete prog;
-
-        }
-        else if (pl == "CUDA")
-        {
-            //test simple cl program
-            napalm::ProgramData test_prog =
-            {
-                napalm::ProgramData::DATA_TYPE_SOURCE_DATA,
-                "extern \"C\" {__global__ void test_kernel(unsigned char * src, unsigned char * dst, int multiplier)"
-                "{ dst[threadIdx.x + blockIdx.x * blockDim.x] = src[threadIdx.x + blockIdx.x * blockDim.x] * multiplier;}}",
                 0
             };
             napalm::Program * prog = cl_ctx->createProgram(test_prog);

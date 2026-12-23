@@ -1,6 +1,6 @@
 
 set(EMBED_FILE_TEMPLATE_DIR "${CMAKE_CURRENT_LIST_DIR}" CACHE INTERNAL "Directory containing template PROGRAM_FILES")
-# TODO extension map to decide which file belongs which API and Binary or Source type, like ".cl:OpenCL:SOURCE;.cu:CUDA:SOURCE;.ptx:CUDA:BINARY"
+# TODO extension map to decide which file belongs which API and Binary or Source type, like ".cl:OpenCL:SOURCE"
 function(create_programs PROGRAM_FILES_IN output target COMPILE_IN_BUILD_TYPE)
 
     set (EMBED_PROGRAM_FILES TRUE)
@@ -23,7 +23,6 @@ function(create_programs PROGRAM_FILES_IN output target COMPILE_IN_BUILD_TYPE)
     target_sources(${target} PRIVATE ${PROGRAM_FILES_IN})
     source_group(compute_programs FILES ${PROGRAM_FILES_IN})
     set(PROGRAM_FILES)
-    set(CU_PROGRAM_FILES)
     set(PROGRAM_NAMES)
     message(${PROGRAM_FILES_IN})
     foreach(f ${PROGRAM_FILES_IN})
@@ -34,13 +33,7 @@ function(create_programs PROGRAM_FILES_IN output target COMPILE_IN_BUILD_TYPE)
         get_filename_component(filename_we ${f} NAME_WE)
         
         list(APPEND PROGRAM_NAMES ${filename_we})
-        get_filename_component(f_ext ${filename} EXT)
-        if (${f_ext} STREQUAL ".cu")
-           list(APPEND CU_PROGRAM_FILES ${f})
-           list(REMOVE_ITEM PROGRAM_FILES ${f})
-        else ()
-            list(APPEND PROGRAM_FILES ${f})
-        endif()
+        list(APPEND PROGRAM_FILES ${f})
     endforeach()
 
     set(output)
@@ -49,28 +42,14 @@ function(create_programs PROGRAM_FILES_IN output target COMPILE_IN_BUILD_TYPE)
         list(APPEND output napalm/gen/programs/${f}.h napalm/gen/programs/${f}.cpp)
     endforeach()
     
-    # NOTE: build-time PTX compilation relied on the removed FindCUDA (cuda_compile_ptx) and is no longer
-    # supported; CUDA sources are always passed on as source (compiled at runtime through NVRTC).
     if (COMPILE_IN_BUILD_TYPE)
-        message(WARNING "COMPILE_IN_BUILD_TYPE is not supported anymore (FindCUDA removed), CUDA programs are compiled at runtime.")
+        message(WARNING "COMPILE_IN_BUILD_TYPE is not supported, programs are compiled at runtime.")
     endif()
-    list(APPEND PROGRAM_FILES ${CU_PROGRAM_FILES})
     
     set(program_template_h ${EMBED_FILE_TEMPLATE_DIR}/program_template.h.in)
     set(program_template_cpp ${EMBED_FILE_TEMPLATE_DIR}/program_template.cpp.in)
     
-    # CUDA include dir for runtime (NVRTC) compilation. create_programs() may be called from a directory
-    # that has not looked for the toolkit, so look it up here when needed.
-    if (NOT CUDAToolkit_INCLUDE_DIRS)
-        find_package(CUDAToolkit QUIET)
-    endif()
-    set(CU_INCLUDE_PATH "")
-    if (CUDAToolkit_INCLUDE_DIRS)
-        list(GET CUDAToolkit_INCLUDE_DIRS 0 CU_INCLUDE_PATH)
-    endif()
-    set (PROGRAM_FILES_DESCRIPTORS ".cl|OpenCL|SOURCE|\"-I \\\"${PROGRAM_RUNTIME_SOURCE_DIR}\\\"\"" 
-        ".cu|CUDA|SOURCE|\"--gpu-architecture=compute_52+--include-path=\\\"${CU_INCLUDE_PATH}\\\"+--include-path=\\\"${PROGRAM_RUNTIME_SOURCE_DIR}\\\"\"" 
-        ".cu.ptx|CUDA|BINARY|\"\"")
+    set (PROGRAM_FILES_DESCRIPTORS ".cl|OpenCL|SOURCE|\"-I \\\"${PROGRAM_RUNTIME_SOURCE_DIR}\\\"\"")
     if (DEFINED ARGV6)
         set (PROGRAM_FILES_DESCRIPTORS ${ARGV6})
     endif()

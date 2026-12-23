@@ -11,14 +11,11 @@ project(napalm)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED TRUE)
 
-option(WITH_CUDA "Build napalm cuda backend" ON)
 option(WITH_OpenCL "Build napalm OpenCL backend" ON)
-option(BUILD_TIME_LINK_TO_NAPALM_CUDA "Link to napalm_CUDA in build time" OFF)
 option(BUILD_TIME_LINK_TO_NAPALM_OPENCL "Link to napalm_OpenCL in build time" OFF)
 
 
 if (NOT BUILD_SHARED_LIBS)
-    set(BUILD_TIME_LINK_TO_NAPALM_CUDA ON CACHE BOOL "" FORCE)
     set(BUILD_TIME_LINK_TO_NAPALM_OPENCL ON CACHE BOOL "" FORCE)
 endif()
 
@@ -71,14 +68,6 @@ if (WITH_OpenCL)
     endif(OpenCL_FOUND)
 endif()
 
-if(WITH_CUDA)
-    find_package(CUDAToolkit QUIET)
-    if (CUDAToolkit_FOUND)
-        message(STATUS "Building with CUDA")
-        add_subdirectory(napalm_CUDA)
-    endif(CUDAToolkit_FOUND)
-endif()
-
 
 
 target_include_directories(${PROJECT_NAME}
@@ -93,10 +82,6 @@ if(BUILD_SHARED_LIB)
     set(TARGET_LINK_LIBRARIES_TYPE PRIVATE)
 endif()
 
-if (BUILD_TIME_LINK_TO_NAPALM_CUDA AND TARGET ::napalm_CUDA)
-    target_link_libraries(napalm ${TARGET_LINK_LIBRARIES_TYPE} ::napalm_CUDA)
-	target_compile_definitions(napalm PRIVATE -DBUILD_TIME_LINK_TO_NAPALM_CUDA)
-endif()
 if (BUILD_TIME_LINK_TO_NAPALM_OPENCL AND TARGET ::napalm_OpenCL)
     target_link_libraries(napalm ${TARGET_LINK_LIBRARIES_TYPE} ::napalm_OpenCL)
 	target_compile_definitions(napalm PRIVATE -DBUILD_TIME_LINK_TO_NAPALM_OPENCL)
@@ -139,7 +124,7 @@ if (BUILD_EXAMPLES)
     #file (GLOB SRCS samples/simple.cpp)
     #find_package(OpenCV REQUIRED)
     add_executable(napalm_simple samples/simple.cpp)
-    set (PROGRAMS samples/simple.cl samples/simple.cu)
+    set (PROGRAMS samples/simple.cl)
     # Embed the sample kernels into the executable by default, so it runs from any directory.
     # Turn off to load them from the source tree at runtime (handy while editing kernels).
     option(NAPALM_EMBED_SAMPLE_PROGRAMS "Embed napalm sample kernels into the executable" ON)

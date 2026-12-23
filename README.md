@@ -1,2 +1,2 @@
 # napalm
-A wrapper around CUDA/OpenCL/ language
+A wrapper around OpenCL
