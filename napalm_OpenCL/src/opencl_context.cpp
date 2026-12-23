@@ -111,6 +111,10 @@ namespace cl
 
     Img * OpenCLContext::createImg(ImgFormat format, ImgRegion size, MemFlag mem_flag, void * host_ptr, int32_t * error) const
     {
+        // not left to the driver: NVIDIA accepts such an image and is reset when it is used
+        if (size.x > m_device.max_image_width || size.y > m_device.max_image_height)
+            throw Error("an image of " + std::to_string(size.x) + " x " + std::to_string(size.y) +
+                " is too large for " + m_device.name);
         return new CLImg(this, format, size, mem_flag, host_ptr, error);
     }
 
