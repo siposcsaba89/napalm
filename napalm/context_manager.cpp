@@ -1,5 +1,4 @@
 #include "context_manager.h"
-#include <cassert>
 #include "napalm.h"
 
 namespace napalm
@@ -16,9 +15,7 @@ namespace napalm
             return it->second;
         else
         {
-            printf("Please create %s named context before use!", name.c_str());
-            assert(false && "Context does not exists!!!");
-            return nullptr;
+            throw Error("there is no context with the name " + name);
         }
     }
     void ContextManager::addContext(const std::string & name, Context * ctx)
@@ -28,18 +25,17 @@ namespace napalm
             m_ctxs[name] = ctx;
         else
         {
-            printf("Context named %s arleady exists!", name.c_str());
-            //assert(false && "Context does not exists!!!");
+            throw Error("there is already a context with the name " + name);
         }
     }
-    Context * ContextManager::getDefault(const std::string & backend, int32_t platform_id, int32_t device_id, int32_t queue_count, GLSharedInfo * window_data)
+    Context * ContextManager::getDefault(const std::string & backend, const ContextOptions & options)
     {
         auto it = m_ctxs.find("default");
         if (it != m_ctxs.end())
             return it->second;
         else
         {
-            Context * ctx = createContext(backend.c_str(), platform_id, device_id, queue_count, window_data);
+            Context * ctx = createContext(backend.c_str(), options);
             m_ctxs["default"] = ctx;
             return ctx;
         }

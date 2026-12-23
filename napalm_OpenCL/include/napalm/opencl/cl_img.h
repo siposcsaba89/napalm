@@ -38,6 +38,8 @@ namespace napalm {
             virtual void unmapGLImage();
             virtual ~CLImg();
         private:
+            explicit CLImg(const OpenCLContext * ctx) : m_ctx(ctx) {}
+
             cl_mem m_buffer = nullptr;
             const OpenCLContext * m_ctx;
             void * m_map_address = nullptr;

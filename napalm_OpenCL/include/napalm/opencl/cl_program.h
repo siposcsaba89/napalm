@@ -2,6 +2,7 @@
 #include <napalm/napalm.h>
 #include <napalm/opencl/opencl_context.h>
 #include <map>
+#include <memory>
 
 namespace napalm
 {
@@ -27,6 +28,7 @@ namespace cl
         virtual ProgramBinary getBinary();
         virtual ~CLProgram();
     private:
+        explicit CLProgram(const OpenCLContext * ctx) : m_ctx(ctx) {}
         bool createProgramWithSourceData(const ProgramData & data);
         bool createProgramWithSourceFile(const ProgramData & data);
         bool createProgramWithBinaryData(const ProgramData & data);
@@ -35,7 +37,7 @@ namespace cl
         const OpenCLContext * m_ctx = nullptr;
         cl_program m_program = nullptr;
         bool m_program_status = false;
-        std::map<std::string, CLKernel*> m_kernels;
+        std::map<std::string, std::unique_ptr<CLKernel>> m_kernels;
         std::string m_program_binary;
     };
 }

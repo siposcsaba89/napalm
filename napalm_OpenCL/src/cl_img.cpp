@@ -1,7 +1,6 @@
 #include <napalm/opencl/cl_buffer.h>
 #include "cl_utils.h"
 #include "../include/napalm/opencl/cl_img.h"
-#include <assert.h>
 #if GL_SHARING_ENABLED
 #if HAVE_GLEW
 #include <GL/glew.h>
@@ -35,9 +34,7 @@ void getInternalFormat(const napalm::ImgFormat & cl_format,
         type = GL_UNSIGNED_SHORT;
         break;
     default:
-        assert(false && "cannot create gl shared image type");
-        std::runtime_error("cannot create gl shared image type");
-        break;
+        throw napalm::Error("cannot create gl shared image type");
     }
 
     switch (cl_format.img_channel_format)
@@ -70,9 +67,7 @@ void getInternalFormat(const napalm::ImgFormat & cl_format,
         }
         break;
     default:
-        assert(false && "cannot create gl shared image format");
-        std::runtime_error("cannot create gl shared image format");
-        break;
+        throw napalm::Error("cannot create gl shared image format");
     }
 }
 
@@ -85,7 +80,7 @@ namespace napalm
             ImgRegion size, 
             MemFlag mem_flag, 
             void * host_ptr, 
-            int32_t * error): m_ctx(ctx)
+            int32_t * error): CLImg(ctx)
         {
             this->format = format;
             this->mem_flag = mem_flag;
@@ -162,12 +157,9 @@ namespace napalm
                 size_t(region.z),
             };
 
-            //TODO blocking write parameter, maybe wait list shuld be also considered
-            cl_int err = clEnqueueWriteImage(m_ctx->getCQ(command_queue), 
-                m_buffer, 
-                block_queue == SYNC_MODE_BLOCKING ? CL_TRUE : CL_FALSE,
-                img_origin, img_region, 0, 0, data, 0, nullptr, nullptr);
-            handleError(err, "OpenCL write image");
+            m_ctx->submit(command_queue, block_queue, "OpenCL write image", [&](cl_command_queue queue, cl_event * event) {
+                return clEnqueueWriteImage(queue, m_buffer, CL_FALSE, img_origin, img_region, 0, 0, data, 0, nullptr, event);
+            });
         }
 
         void CLImg::read(void * data, 
@@ -196,14 +188,9 @@ namespace napalm
                 size_t(region.z),
             };
 
-            //TODO blocking write parameter, maybe wait list shuld be also considered
-            cl_int err = clEnqueueReadImage(m_ctx->getCQ(command_queue), 
-                m_buffer, 
-                block_queue == SYNC_MODE_BLOCKING ? CL_TRUE : CL_FALSE,
-                img_origin,
-                img_region,
-                0, 0, data, 0, nullptr, nullptr);
-            handleError(err, "OpenCL img create");
+            m_ctx->submit(command_queue, block_queue, "OpenCL read image", [&](cl_command_queue queue, cl_event * event) {
+                return clEnqueueReadImage(queue, m_buffer, CL_FALSE, img_origin, img_region, 0, 0, data, 0, nullptr, event);
+            });
         }
 
         void * CLImg::map(MapMode mode, 
@@ -242,18 +229,12 @@ namespace napalm
             //TODO return this values to the user
             size_t image_row_pitch = 0;
             size_t image_slice_pitch = 0;
-            //TODO blocking write parameter, maybe wait list shuld be also considered
-            cl_int err = 0;
-            m_map_address = clEnqueueMapImage(m_ctx->getCQ(command_queue),
-                m_buffer, 
-                block_queue == SYNC_MODE_BLOCKING ? CL_TRUE : CL_FALSE,
-                getCLMapFlag(mode), 
-                img_origin, 
-                img_region, 
-                &image_row_pitch,
-                &image_slice_pitch,
-                0, nullptr, nullptr, &err);
-            handleError(err, "OpenCL map image");
+            m_ctx->submit(command_queue, block_queue, "OpenCL map image", [&](cl_command_queue queue, cl_event * event) {
+                cl_int err = CL_SUCCESS;
+                m_map_address = clEnqueueMapImage(queue, m_buffer, CL_FALSE, getCLMapFlag(mode), img_origin, img_region,
+                    &image_row_pitch, &image_slice_pitch, 0, nullptr, event, &err);
+                return err;
+            });
             return m_map_address;
         }
 
@@ -263,11 +244,9 @@ namespace napalm
             {
                 handleError(-111, "Buffer was created without MEM_FLAG_ALLOC_HOST_PTR");
             }
-            cl_int err = clEnqueueUnmapMemObject(m_ctx->getCQ(command_queue), 
-                m_buffer, 
-                m_map_address, 
-                0, 0, 0);
-            handleError(err, "OpenCL unmap Image");
+            m_ctx->submit(command_queue, SYNC_MODE_ASYNC, "OpenCL unmap image", [&](cl_command_queue queue, cl_event * event) {
+                return clEnqueueUnmapMemObject(queue, m_buffer, m_map_address, 0, nullptr, event);
+            });
         }
 
         ArgumentPropereties CLImg::getARgumentPropereties() const
@@ -291,8 +270,9 @@ namespace napalm
             {
                 m_gl_queue_acquired = command_queue;
                 glFinish();
-                cl_int err = clEnqueueAcquireGLObjects(m_ctx->getCQ(command_queue), 1, &m_buffer, 0, nullptr, nullptr);
-                handleError(err, "Mapping gl image!");
+                m_ctx->submit(command_queue, SYNC_MODE_ASYNC, "Mapping gl image", [&](cl_command_queue queue, cl_event * event) {
+                    return clEnqueueAcquireGLObjects(queue, 1, &m_buffer, 0, nullptr, event);
+                });
             }
         }
 
@@ -301,8 +281,9 @@ namespace napalm
             if (mem_flag & MEM_FLAG_CREATE_GL_SHARED)
             {
                 //m_ctx->finish(m_gl_queue_acquired);
-                cl_int err = clEnqueueReleaseGLObjects(m_ctx->getCQ(m_gl_queue_acquired), 1, &m_buffer, 0, nullptr, nullptr);
-                handleError(err, "Unmapping gl image!");
+                m_ctx->submit(m_gl_queue_acquired, SYNC_MODE_ASYNC, "Unmapping gl image", [&](cl_command_queue queue, cl_event * event) {
+                    return clEnqueueReleaseGLObjects(queue, 1, &m_buffer, 0, nullptr, event);
+                });
             }
         }
 

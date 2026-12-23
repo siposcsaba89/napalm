@@ -1,13 +1,12 @@
 #include "napalm/opencl/cl_program.h"
 #include "cl_utils.h"
-#include <assert.h>
 
 namespace napalm
 {
     namespace cl
     {
         CLProgram::CLProgram(const OpenCLContext * ctx, const ProgramData & data):
-            m_ctx(ctx)
+            CLProgram(ctx)
         {
             napalm::ProgramData::DataType dt = data.data_type;
             switch (dt)
@@ -56,25 +55,15 @@ namespace napalm
                 clGetProgramBuildInfo(m_program, m_ctx->getCLDevice(), CL_PROGRAM_BUILD_LOG, 0, nullptr, &log_size);
                 m_build_log.resize(log_size);
                 clGetProgramBuildInfo(m_program, m_ctx->getCLDevice(), CL_PROGRAM_BUILD_LOG, log_size, &m_build_log[0], nullptr);
-                std::cout << m_build_log << std::endl;
-                handleError(err, "Program build failed");
+                handleError(err, "Program build failed\n" + m_build_log + "\n");
             }
         }
         napalm::Kernel & napalm::cl::CLProgram::getKernel(const char * kernel_name)
         {
-            CLKernel *ret = nullptr;
             auto it = m_kernels.find(kernel_name);
-            if (it != m_kernels.end())
-            {
-                ret = it->second;
-            }
-            else
-            {
-                ret = new CLKernel(m_ctx, m_program, kernel_name);
-                m_kernels[kernel_name] = ret;
-            }
-            assert(ret != nullptr && "Kernel has been deleted or failed to create!");
-            return *ret;
+            if (it == m_kernels.end())
+                it = m_kernels.emplace(kernel_name, std::make_unique<CLKernel>(m_ctx, m_program, kernel_name)).first;
+            return *it->second;
         }
         bool CLProgram::getStatus() const
         {
@@ -82,29 +71,19 @@ namespace napalm
         }
         ProgramBinary CLProgram::getBinary()
         {
-            size_t num_binaries;
-            clGetProgramInfo(m_program, CL_PROGRAM_BINARY_SIZES, 0, nullptr, &num_binaries);
-            std::vector<size_t> num_binarie(num_binaries);
-            clGetProgramInfo(m_program, CL_PROGRAM_BINARY_SIZES, num_binaries, num_binarie.data(), nullptr);
-            assert((num_binarie.size() == 1 || num_binarie[1] == 0) && "More then one binaries!");
-
-            m_program_binary.resize(num_binarie[0]);
-            char * data = &m_program_binary[0];
-            clGetProgramInfo(m_program, CL_PROGRAM_BINARIES, num_binaries, &data, nullptr);
+            // the context has one device, so there is one binary
+            size_t size = 0;
+            handleError(clGetProgramInfo(m_program, CL_PROGRAM_BINARY_SIZES, sizeof(size), &size, nullptr), "Program binary size");
+            m_program_binary.resize(size);
+            char * data = m_program_binary.data();
+            handleError(clGetProgramInfo(m_program, CL_PROGRAM_BINARIES, sizeof(data), &data, nullptr), "Program binary");
             return ProgramBinary{data, m_program_binary.size()};
         }
         CLProgram::~CLProgram()
         {
-            for (auto & k : m_kernels)
-            {
-                delete k.second;
-                k.second = nullptr;
-            }
+            m_kernels.clear();
             if (m_program != nullptr)
-            {
-                cl_int err = clReleaseProgram(m_program);
-                handleError(err, "CL Release program!");
-            }
+                clReleaseProgram(m_program);
         }
         bool CLProgram::createProgramWithSourceData(const ProgramData & data)
         {
@@ -117,8 +96,6 @@ namespace napalm
         bool CLProgram::createProgramWithSourceFile(const ProgramData & data)
         {
             std::string file_data = loadFile(data.data, false);
-            if (file_data.empty())
-                return false;
             cl_int err = CL_SUCCESS;
             const char * file_data_ptr = file_data.c_str();
             size_t file_data_l = file_data.size();
@@ -135,11 +112,8 @@ namespace napalm
             cl_device_id dev_id = m_ctx->getCLDevice();
             m_program = clCreateProgramWithBinary(m_ctx->getCLContext(), 1, &dev_id,
                 &data.data_size, (const unsigned char**)&data.data, &bin_status, &err);
-            if (bin_status != CL_SUCCESS)
-            {
+            if (bin_status != CL_SUCCESS || err != CL_SUCCESS)
                 ret = false;
-            }
-            //handleError(err, "CL build Program With Binary Data!");
             return ret;
 
         }
@@ -191,17 +165,15 @@ namespace napalm
                 size_t(block_size.y),
                 size_t(block_size.z)};
 
-            cl_int err = clEnqueueNDRangeKernel(m_ctx->getCQ(command_queue), m_kernel, 3, global_w_offset,
-                global_w_size, local_w_size, 0, nullptr, nullptr);
-            handleError(err, "OpenCL Enqueue ND range kernel");
+            m_ctx->submit(command_queue, SYNC_MODE_ASYNC, "OpenCL Enqueue ND range kernel",
+                [&](cl_command_queue queue, cl_event * event) {
+                    return clEnqueueNDRangeKernel(queue, m_kernel, 3, global_w_offset, global_w_size, local_w_size, 0, nullptr, event);
+                });
         }
         CLKernel::~CLKernel()
         {
             if (m_kernel != nullptr)
-            {
-                cl_int err = clReleaseKernel(m_kernel);
-                handleError(err, "OpenCL Release kernel object");
-            }
+                clReleaseKernel(m_kernel);
         }
     }
 }

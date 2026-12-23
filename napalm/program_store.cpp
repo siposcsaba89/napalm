@@ -1,44 +1,33 @@
 #include "program_store.h"
 #include <fstream>
+#include <iterator>
 #include "napalm.h"
-#include <sys/types.h>
-#include <sys/stat.h>
-#ifndef WIN32
-#include <unistd.h>
-#endif
-#include <time.h>
-#ifdef WIN32
-#define stat _stat
-#endif
 
 namespace napalm {
 
-    char* formatdate(char* str, time_t val)
+    namespace
     {
-#if WIN32
-        tm loc_time;
-        errno_t err = localtime_s(&loc_time,&val);
-        strftime(str, 36, "%Y-%m-%dT%H:%M:%SZ", &loc_time);
-#else
-        strftime(str, 36, "%Y-%m-%dT%H:%M:%SZ", localtime(&val));
-#endif
-        return str;
-    }
-
-
-    std::string getFileLastModificationDate(const std::string & f_name)
-    {
-        std::string ret;
-        struct stat result;
-        if (stat(f_name.c_str(), &result) == 0)
+        std::string readSource(const ProgramData & data)
         {
-            auto mod_time = result.st_mtime;
-            char date[36];
-            ret = formatdate(date, result.st_mtime);
+            if (data.data_type == ProgramData::DATA_TYPE_SOURCE_DATA)
+                return std::string(data.data, data.data_size);
+            std::ifstream file(data.data, std::ios::binary);
+            if (!file)
+                throw Error(std::string("cannot read the kernel file ") + data.data);
+            return std::string((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
         }
-        return ret;
-    }
 
+        std::string cacheKey(const Context & context, const ProgramData & data, const std::string & source)
+        {
+            const DeviceInfo & device = context.getDevice();
+            std::string key;
+            for (const std::string & part : {std::string(context.getContextKind()), device.platform_vendor,
+                                             device.platform_version, device.name, device.device_version, device.driver_version,
+                                             std::string(data.compilation_options ? data.compilation_options : ""), source})
+                key += part + '\0';
+            return key;
+        }
+    }
 
     ProgramStore::ProgramStore(Context * dev_ctx) : m_dev_ctx(dev_ctx)
     {
@@ -47,122 +36,52 @@ namespace napalm {
     ProgramStore * ProgramStore::create(Context * dev_ctx)
     {
         if (dev_ctx->getProgramStore() == nullptr)
-        {
-            ProgramStore * ret = new ProgramStore(dev_ctx);
-            dev_ctx->setProgramStore(ret);
-            return ret;
-        }
-        else
-            return dev_ctx->getProgramStore();
+            dev_ctx->setProgramStore(new ProgramStore(dev_ctx));
+        return dev_ctx->getProgramStore();
     }
 
-    ProgramStore::~ProgramStore()
-    {
-        for (auto & pr : m_program_map)
-        {
-            delete pr.second;
-        }
-    }
+    ProgramStore::~ProgramStore() = default;
 
     Program * ProgramStore::getProgram(const std::string & name)
     {
-        Program * ret = nullptr;
-        auto it = m_program_map.find(name);
+        const auto it = m_program_map.find(name);
         if (it == m_program_map.end())
-        {
-            printf("Cannot find %s in program, please call addProgram befor getProgram! \n", name.c_str());
-        }
-        else
-            ret = it->second;
-        return ret;
+            throw Error("the program " + name + " was not added");
+        return it->second.get();
     }
 
     Program * ProgramStore::addProgram(const std::string & name, const ProgramData & data)
     {
-        Program * ret = nullptr;
-        auto it = m_program_map.find(name);
-        const ProgramData * pr_data_to_build = &data;
-        ProgramData * binary = nullptr;
-        if (it == m_program_map.end())
+        const auto it = m_program_map.find(name);
+        if (it != m_program_map.end())
+            return it->second.get();
+
+        std::unique_ptr<Program> program;
+        if (data.data_type == ProgramData::DATA_TYPE_SOURCE_DATA || data.data_type == ProgramData::DATA_TYPE_SOURCE_FILE_NAME)
         {
-            std::string last_modified = data.timestamp;
-
-            if (data.data_type == ProgramData::DATA_TYPE_SOURCE_FILE_NAME)
-                last_modified = getFileLastModificationDate(data.data);
-
-            if (data.data_type == ProgramData::DATA_TYPE_SOURCE_DATA || data.data_type == ProgramData::DATA_TYPE_SOURCE_FILE_NAME)
+            const std::string source = readSource(data);
+            const std::string key = cacheKey(*m_dev_ctx, data, source);
+            const ProgramCache & cache = m_dev_ctx->getProgramCache();
+            if (const auto binary = cache.load(name, key))
             {
-                //load binary and check timestamp
-                std::ifstream ts_file(name + "_" + m_dev_ctx->getContextKind() + ".bints");
-                std::string stored_ts;
-                if (ts_file.is_open())
-                {
-                    ts_file >> stored_ts;
-                    if (stored_ts == last_modified)
-                    {
-                        //load binary file and create programData
-                        std::ifstream binpr(name + "_" + m_dev_ctx->getContextKind() + ".binpr", std::ios::binary);
-                        if (binpr.is_open())
-                        {
-                            std::string pr_binary((std::istreambuf_iterator<char>(binpr)),
-                                std::istreambuf_iterator<char>());
-                            binary = new ProgramData();
-                            char * pr_binary_data = new char[pr_binary.size()];
-                            memcpy(pr_binary_data, pr_binary.data(), pr_binary.size());
-                            binary->data = pr_binary_data;
-                            binary->data_size = pr_binary.size();
-                            binary->data_type = ProgramData::DATA_TYPE_BINARY_DATA;
-                            binary->timestamp = data.timestamp;
-                            pr_data_to_build = binary;
-                        }
-                    }
-                }
+                program.reset(m_dev_ctx->createProgram(ProgramData(ProgramData::DATA_TYPE_BINARY_DATA, binary->data(),
+                    binary->size(), data.timestamp, data.compilation_options)));
+                if (!program->getStatus())
+                    program.reset();
             }
-            Program * prog = m_dev_ctx->createProgram(*pr_data_to_build);
-            bool program_loaded_succesfully = false;
-            if (prog != nullptr && prog->getStatus())
+            if (!program)
             {
-                program_loaded_succesfully = true;
+                program.reset(m_dev_ctx->createProgram(ProgramData(ProgramData::DATA_TYPE_SOURCE_DATA, source.data(),
+                    source.size(), data.timestamp, data.compilation_options)));
+                const ProgramBinary binary = program->getBinary();
+                cache.save(name, key, {binary.data, binary.binary_size});
             }
-            else if (prog != nullptr && prog->getStatus() == false && binary != nullptr)
-            {
-                delete prog;
-                prog = m_dev_ctx->createProgram(data);
-                if (prog->getStatus())
-                {
-                    program_loaded_succesfully = true;
-                    pr_data_to_build = &data;
-                }
-            }
-            if (program_loaded_succesfully)
-            {
-                m_program_map[name] = prog;
-                ret = prog;
-                if (m_program_cache_enabled && (pr_data_to_build->data_type == ProgramData::DATA_TYPE_SOURCE_DATA ||
-                    pr_data_to_build->data_type == ProgramData::DATA_TYPE_SOURCE_FILE_NAME))
-                {
-                    std::ofstream bints(name + "_" + m_dev_ctx->getContextKind() + ".bints");
-                    bints << last_modified;
-                    ProgramBinary pb = prog->getBinary();
-                    std::ofstream program_binary(name + "_" + m_dev_ctx->getContextKind() + ".binpr", std::ios::binary);
-                    program_binary.write(pb.data, pb.binary_size);
-                }
-            }
-            if (binary)
-            {
-                delete[] binary->data;
-                delete binary;
-            }
-
         }
         else
-            ret = it->second; // program is already on the store
-        return ret;
-    }
-
-    void ProgramStore::enableProgramCache(bool cache_enabled)
-    {
-        m_program_cache_enabled = cache_enabled;
+            program.reset(m_dev_ctx->createProgram(data));
+        if (!program->getStatus())
+            throw Error("the program " + name + " cannot be used on " + m_dev_ctx->getDevice().name);
+        return (m_program_map[name] = std::move(program)).get();
     }
 
     const Context * ProgramStore::getContext() const

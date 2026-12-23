@@ -1,5 +1,4 @@
 #include "napalm/gen/programs/@pn@.h"
-#include <cassert>
 
 namespace napalm
 {
@@ -17,7 +16,8 @@ namespace napalm
 
             {
                 auto it = program_data.find(m_store->getContext()->getContextKind());
-                assert(it != program_data.end() && "Program not available for Context!");
+                if (it == program_data.end())
+                    throw Error("the program @pn@ is not available for this kind of context");
                 m_program = m_store->addProgram(it->second.first, it->second.second);
             }
         }
@@ -26,7 +26,6 @@ namespace napalm
         }
         Kernel & @pn@::getKernel(const std::string & kernel_name)
         {
-            assert(m_program != nullptr && "Invalid Program");
             return m_program->getKernel(kernel_name.c_str());
         }
 

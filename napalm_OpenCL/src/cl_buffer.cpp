@@ -1,5 +1,4 @@
 #include <napalm/opencl/cl_buffer.h>
-#include "../include/napalm/opencl/cl_buffer.h"
 #include "cl_utils.h"
 
 
@@ -11,7 +10,7 @@ namespace napalm
             size_t size, 
             MemFlag flag, 
             void * host_ptr, 
-            int32_t * err) : m_ctx(ctx)
+            int32_t * err) : CLBuffer(ctx)
         {
             buff_size = size;
             cl_int err_;
@@ -44,16 +43,9 @@ namespace napalm
             SyncMode block_queue, 
             int32_t command_queue)
         {
-            //TODO blocking write parameter, maybe wait list shuld be also considered
-            cl_int err = 0;
-            err = clEnqueueWriteBuffer(m_ctx->getCQ(command_queue), 
-                m_buffer,
-                block_queue == SYNC_MODE_BLOCKING ? CL_TRUE : CL_FALSE, 
-                offset, 
-                size,
-                data,
-                0, nullptr, nullptr);
-            handleError(err, "OpenCL Enequeue Write buffer!");
+            m_ctx->submit(command_queue, block_queue, "OpenCL Enequeue Write buffer", [&](cl_command_queue queue, cl_event * event) {
+                return clEnqueueWriteBuffer(queue, m_buffer, CL_FALSE, offset, size, data, 0, nullptr, event);
+            });
         }
 
         void CLBuffer::read(void * data, 
@@ -69,16 +61,9 @@ namespace napalm
             SyncMode block_queue, 
             int32_t command_queue) const
         {
-            //TODO blocking write parameter, maybe wait list shuld be also considered
-            cl_int err = 0;
-            err = clEnqueueReadBuffer(m_ctx->getCQ(command_queue),
-                m_buffer,
-                block_queue == SYNC_MODE_BLOCKING ? CL_TRUE : CL_FALSE,
-                offset, 
-                size,
-                data,
-                0, nullptr, nullptr);
-            handleError(err, "OpenCL Enequeue Read buffer!");
+            m_ctx->submit(command_queue, block_queue, "OpenCL Enequeue Read buffer", [&](cl_command_queue queue, cl_event * event) {
+                return clEnqueueReadBuffer(queue, m_buffer, CL_FALSE, offset, size, data, 0, nullptr, event);
+            });
         }
 
         void * CLBuffer::map(MapMode mode, 
@@ -98,16 +83,11 @@ namespace napalm
             {
                 handleError(-111, "Buffer was created without MEM_FLAG_ALLOC_HOST_PTR");
             }
-            //TODO blocking write parameter, maybe wait list shuld be also considered
-            cl_int err = 0;
-            m_map_address = clEnqueueMapBuffer(m_ctx->getCQ(command_queue),
-                m_buffer, 
-                block_queue == SYNC_MODE_BLOCKING ? CL_TRUE : CL_FALSE,
-                getCLMapFlag(mode), 
-                offset,
-                size,
-                0, nullptr, nullptr, &err);
-            handleError(err, "OpenCL Enequeue Map buffer!");
+            m_ctx->submit(command_queue, block_queue, "OpenCL Enequeue Map buffer", [&](cl_command_queue queue, cl_event * event) {
+                cl_int err = CL_SUCCESS;
+                m_map_address = clEnqueueMapBuffer(queue, m_buffer, CL_FALSE, getCLMapFlag(mode), offset, size, 0, nullptr, event, &err);
+                return err;
+            });
             return m_map_address;
         }
 
@@ -117,13 +97,9 @@ namespace napalm
             {
                 handleError(-111, "Buffer was created without MEM_FLAG_ALLOC_HOST_PTR");
             }
-            //TODO blocking write parameter, maybe wait list shuld be also considered
-            cl_int err = 0;
-            err = clEnqueueUnmapMemObject(m_ctx->getCQ(command_queue), 
-                m_buffer, 
-                m_map_address,
-                0, nullptr, nullptr);
-            handleError(err, "OpenCL Unmap buffer!");
+            m_ctx->submit(command_queue, SYNC_MODE_ASYNC, "OpenCL Unmap buffer", [&](cl_command_queue queue, cl_event * event) {
+                return clEnqueueUnmapMemObject(queue, m_buffer, m_map_address, 0, nullptr, event);
+            });
         }
 
         ArgumentPropereties CLBuffer::getARgumentPropereties() const

@@ -1,4 +1,8 @@
 #include "napalm.h"
+#include <algorithm>
+#include <map>
+#include <memory>
+#include <mutex>
 #include <string>
 #ifdef WIN32
 #include <Windows.h>
@@ -66,110 +70,93 @@ namespace napalm
     class BackendLoader
     {
         typedef PlatformAndDeviceInfo*(*get_info_func)();
-        typedef Context*(*create_context_func)(int32_t platform_id, int32_t device_id, int32_t stream_count, GLSharedInfo * window_data);
+        typedef void(*list_devices_func)(std::vector<DeviceInfo> & devices);
+        typedef Context*(*create_context_func)(const ContextOptions & options);
         BackendLoader(const BackendLoader &) = delete;
         BackendLoader & operator = (const BackendLoader &) = delete;
+    public:
         BackendLoader(const std::string & backend)
         {
 #if BUILD_TIME_LINK_TO_NAPALM_OPENCL
             if (backend == "OpenCL" && BUILD_TIME_LINK_TO_NAPALM_OPENCL == 1)
             {
                 get_info = getPlatformAndDeviceInfoOpenCL;
+                list_devices = listDevicesOpenCL;
                 create_context = createContextOpenCL;
                 return;
             }
 #endif
-            {
-                std::string debug_ext = "";
-                // NAPALM_LIB_POSTFIX (e.g. "_d", "_rd") should be defined by the build system
-                // per configuration (Debug -> _d, RelWithDebInfo -> _rd, Release -> empty).
-#if defined(NAPALM_LIB_POSTFIX)
-                debug_ext = NAPALM_LIB_POSTFIX;
-#elif _DEBUG
-                debug_ext = "_d";
-#endif
+            // NAPALM_LIB_POSTFIX (e.g. "_d", "_rd") is defined by the build system per configuration
+            // (Debug -> _d, RelWithDebInfo -> _rd, Release -> empty).
 #ifdef WIN32
-                std::string dll_name = (std::string("napalm_") + backend + debug_ext + ".dll");
-                hGetProcIDDLL = LoadLibrary(dll_name.c_str());
-                if (!hGetProcIDDLL) {
-                    std::cout << "could not load the dynamic library " << dll_name << std::endl;
-                    backend_loaded = false;
-                    //throw std::runtime_error("could not load the dynamic library ");
-                    return;
-                }
-                // resolve function address here
-                get_info = (get_info_func)GetProcAddress(hGetProcIDDLL, ("getPlatformAndDeviceInfo" + backend).c_str());
-                if (!get_info) {
-                    DWORD a = GetLastError();
-                    backend_loaded = false;
-                    std::cout << "could not locate the function getPlatformAndDeviceInfo" << std::endl;
-                    //throw std::runtime_error("could not locate the function getPlatformAndDeviceInfo");
-                }
-
-                // resolve function address here
-                create_context = (create_context_func)GetProcAddress(hGetProcIDDLL, ("createContext" + backend).c_str());
-                if (!create_context) {
-                    std::cout << "could not locate the function napalm::cl::createContext" << std::endl;
-                    backend_loaded = false;
-                }
+            const std::string library_name = "napalm_" + backend + NAPALM_LIB_POSTFIX + ".dll";
+            library = LoadLibraryA(library_name.c_str());
 #else
-                std::string dll_name = (std::string("libnapalm_") + backend + debug_ext + ".so");
-                m_so = dlopen(dll_name.c_str(), RTLD_NOW);
-                if (!m_so) 
-                {
-                    std::cout << "could not load the dynamic library " << dll_name << std::endl;
-                    backend_loaded = false;
-                }
-                if (backend_loaded)
-                {
-                    char *error;
-                    get_info = (get_info_func)dlsym(m_so, ("getPlatformAndDeviceInfo" + backend).c_str());
-                    if ((error = dlerror()) != NULL)
-                    {
-                        std::cout << "could not locate the function getPlatformAndDeviceInfo: " << error << std::endl;
-                        backend_loaded = false;
-                    }
-                    create_context = (create_context_func)dlsym(m_so, ("createContext" + backend).c_str());
-                    if ((error = dlerror()) != NULL)
-                    {
-                        std::cout << "could not locate the function creteContext: " << error << std::endl;
-                        backend_loaded = false;
-                    }
-                }
+            const std::string library_name = "libnapalm_" + backend + NAPALM_LIB_POSTFIX + ".so";
+            library = dlopen(library_name.c_str(), RTLD_NOW);
 #endif
+            if (!library)
+                throw Error("cannot load the library " + library_name);
+            get_info = find<get_info_func>("getPlatformAndDeviceInfo" + backend);
+            list_devices = find<list_devices_func>("listDevices" + backend);
+            create_context = find<create_context_func>("createContext" + backend);
+            if (!get_info || !list_devices || !create_context)
+            {
+                close();
+                throw Error("the library " + library_name + " does not fit this version of napalm");
             }
         }
 
-        ~BackendLoader() 
-        { 
-#if WIN32
-            if (hGetProcIDDLL != nullptr) FreeLibrary(hGetProcIDDLL);
-#else
-            if (m_so != nullptr) dlclose(m_so);
-#endif
+        ~BackendLoader()
+        {
+            close();
         }
-    public:
+
         PlatformAndDeviceInfo* getPlatformAndDeviceInfo() const
         {
             return get_info();
         }
 
-        Context* createContext(int32_t platform_id, int32_t device_id, int32_t stream_count, GLSharedInfo * window_data) const
+        std::vector<DeviceInfo> listDevices() const
         {
-            return create_context(platform_id, device_id, stream_count, window_data);
+            std::vector<DeviceInfo> devices;
+            list_devices(devices);
+            return devices;
         }
 
-        bool isLoaded() const { return backend_loaded; }
+        Context* createContext(const ContextOptions & options) const
+        {
+            return create_context(options);
+        }
     private:
-        friend class BackendManager;
-        friend bool isBackendAvailable(const char *);
-        get_info_func get_info = nullptr;
-        create_context_func create_context = nullptr;
-        bool backend_loaded = true;
-#if WIN32
-        HINSTANCE hGetProcIDDLL = nullptr;
+        template <typename F>
+        F find(const std::string & function) const
+        {
+#ifdef WIN32
+            return reinterpret_cast<F>(GetProcAddress(library, function.c_str()));
 #else
-        void * m_so = nullptr;
+            return reinterpret_cast<F>(dlsym(library, function.c_str()));
+#endif
+        }
+
+        void close()
+        {
+            if (!library)
+                return;
+#ifdef WIN32
+            FreeLibrary(library);
+#else
+            dlclose(library);
+#endif
+        }
+
+        get_info_func get_info = nullptr;
+        list_devices_func list_devices = nullptr;
+        create_context_func create_context = nullptr;
+#ifdef WIN32
+        HMODULE library = nullptr;
+#else
+        void * library = nullptr;
 #endif
     };
 
@@ -182,61 +169,61 @@ namespace napalm
             static BackendManager s_instance;
             return s_instance;
         }
-    private:
-        BackendManager() {}
-        ~BackendManager() {
-            for (auto & be : m_backend_loaders)
-            {
-                delete be.second;
-                be.second = nullptr;
-            }
-        }
-    public:
-        const BackendLoader * getLoader(const std::string & backend)
+
+        const BackendLoader & getLoader(const std::string & backend)
         {
-            auto it = m_backend_loaders.find(backend);
-            if (it != m_backend_loaders.end())
-                return it->second;
-            else
-            {
-                BackendLoader * backend_loader = new BackendLoader(backend);
-                if (backend_loader->isLoaded())
-                    m_backend_loaders[backend] = backend_loader;
-                else
-                {
-                    delete backend_loader;
-                    backend_loader = nullptr;
-                }
-                return backend_loader;
-            }
+            const std::lock_guard lock(m_mutex);
+            std::unique_ptr<BackendLoader> & loader = m_backend_loaders[backend];
+            if (!loader)
+                loader = std::make_unique<BackendLoader>(backend);
+            return *loader;
         }
     private:
-        std::map<std::string, BackendLoader*> m_backend_loaders;
+        BackendManager() = default;
+
+        std::mutex m_mutex;
+        std::map<std::string, std::unique_ptr<BackendLoader>> m_backend_loaders;
     };
 
     NAPALM_EXPORT bool isBackendAvailable(const char * api_type)
     {
-
-        BackendLoader loader(api_type);
-        return loader.isLoaded();
+        try
+        {
+            BackendManager::getManager().getLoader(api_type);
+            return true;
+        }
+        catch (const Error &)
+        {
+            return false;
+        }
     }
 
     NAPALM_EXPORT PlatformAndDeviceInfo * getPlatformAndDeviceInfo(const char * api_type)
     {
-        auto backend = BackendManager::getManager().getLoader(api_type);
-        if (backend)
-            return backend->getPlatformAndDeviceInfo();
-        else
-            return nullptr;
+        return BackendManager::getManager().getLoader(api_type).getPlatformAndDeviceInfo();
     }
 
-    NAPALM_EXPORT Context* createContext(const char * api_type, int32_t platform_id, int32_t device_id, int32_t stream_count, GLSharedInfo * window_data)
+    NAPALM_EXPORT std::vector<DeviceInfo> listDevices(const char * api_type)
     {
-        auto backend = BackendManager::getManager().getLoader(api_type);
-        if (backend)
-            return backend->createContext(platform_id, device_id, stream_count, window_data);
-        else
-            return nullptr;
+        return BackendManager::getManager().getLoader(api_type).listDevices();
+    }
+
+    NAPALM_EXPORT Context* createContext(const char * api_type, const ContextOptions & options)
+    {
+        const BackendLoader & backend = BackendManager::getManager().getLoader(api_type);
+        ContextOptions chosen = options;
+        const std::vector<DeviceInfo> devices = backend.listDevices();
+        if (!chosen.device)
+            chosen.device = chooseDevice(devices, chosen.requirements).id;
+        const auto device = std::ranges::find(devices, *chosen.device, &DeviceInfo::id);
+        if (device == devices.end())
+            throw Error("there is no device " + std::to_string(chosen.device->device) + " on platform " +
+                        std::to_string(chosen.device->platform));
+        if (const std::string problem = whyUnusable(*device, chosen.requirements); !problem.empty())
+            throw Error(device->name + " cannot be used: " + problem);
+        Context * context = backend.createContext(chosen);
+        context->setProgramCache(ProgramCache(options.cache_folder));
+        return context;
     }
 
     NAPALM_EXPORT void destroyContext(Context * ctx)

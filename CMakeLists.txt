@@ -23,15 +23,18 @@ set_property(GLOBAL PROPERTY USE_FOLDERS On)
 
 set(PUBLIC_HEADERS
     napalm/napalm.h
-    napalm/program_store.h
     napalm/context_manager.h
+    napalm/device.h
+    napalm/error.h
+    napalm/program_cache.h
     napalm/program_store.h
 )
 
 set(SRCS
     napalm/napalm.cpp
-    napalm/program_store.cpp
     napalm/context_manager.cpp
+    napalm/device.cpp
+    napalm/program_cache.cpp
     napalm/program_store.cpp
 )
 
@@ -146,4 +149,15 @@ if (BUILD_EXAMPLES)
     #target_include_directories(napalm_sim PRIVATE ${OpenCV_INCLUDE_DIRS})
     target_link_libraries(napalm_simple PRIVATE ::napalm)#${OpenCV_LIBRARIES}
     install(TARGETS napalm_simple DESTINATION bin)
+endif()
+
+option(BUILD_UNIT_TESTS "Build the unit tests that need no GPU, requires gtest" OFF)
+if (BUILD_UNIT_TESTS)
+    enable_testing()
+    find_package(GTest CONFIG REQUIRED)
+    include(GoogleTest)
+    add_executable(napalm_tests tests/test_device.cpp tests/test_program_cache.cpp)
+    target_link_libraries(napalm_tests PRIVATE ::napalm GTest::gtest GTest::gtest_main)
+    set_target_properties(napalm_tests PROPERTIES DEBUG_POSTFIX _d RELWITHDEBINFO_POSTFIX _rd FOLDER tests)
+    gtest_discover_tests(napalm_tests)
 endif()

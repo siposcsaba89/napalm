@@ -4,6 +4,12 @@
 #include <iostream>
 #include <cstring>
 #include <string.h>
+#include <filesystem>
+#include <optional>
+#include <vector>
+#include "device.h"
+#include "error.h"
+#include "program_cache.h"
 #include "program_store.h"
 
 namespace napalm
@@ -423,15 +429,18 @@ namespace napalm
         virtual Program * createProgram(const ProgramData & data) const = 0;
         virtual const char * getContextKind() const = 0;
         virtual void finish(int32_t command_queue) const = 0;
+        virtual const DeviceInfo & getDevice() const = 0;
         void setProgramStore(ProgramStore * store) { m_pr_store = store; }
         ProgramStore * getProgramStore() const { return m_pr_store; }
-
+        void setProgramCache(ProgramCache cache) { m_program_cache = std::move(cache); }
+        const ProgramCache & getProgramCache() const { return m_program_cache; }
 
     protected:
         virtual ~Context() {}
     private:
         friend NAPALM_EXPORT void destroyContext(Context * ctx);
         ProgramStore * m_pr_store = nullptr;
+        ProgramCache m_program_cache{{}};
     };
 
     struct PlatformAndDeviceInfo
@@ -515,8 +524,18 @@ namespace napalm
         void * native_window = nullptr;
     };
 
+    struct ContextOptions
+    {
+        std::optional<DeviceId> device; /// empty: chosen by chooseDevice()
+        DeviceRequirements requirements;
+        int32_t queue_count = 1;
+        std::filesystem::path cache_folder = userCacheFolder() / "napalm"; /// for compiled kernels, empty: no cache
+        GLSharedInfo * window_data = nullptr; /// decides the device when it can share images with this window
+    };
+
     NAPALM_EXPORT bool isBackendAvailable(const char * api_type);
+    NAPALM_EXPORT std::vector<DeviceInfo> listDevices(const char * api_type);
     NAPALM_EXPORT PlatformAndDeviceInfo * getPlatformAndDeviceInfo(const char * api_type);
-    NAPALM_EXPORT Context * createContext(const char * kind, int32_t platform_id, int32_t device_id, int32_t stream_count, GLSharedInfo * window_data = nullptr);
+    NAPALM_EXPORT Context * createContext(const char * kind, const ContextOptions & options = {});
     NAPALM_EXPORT void destroyContext(Context * ctx);
 }
