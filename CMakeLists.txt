@@ -8,7 +8,7 @@ set(CMAKE_BUILD_WITH_INSTALL_RPATH FALSE)
 
 project(napalm)
 
-set(CMAKE_CXX_STANDARD 11)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED TRUE)
 
 option(WITH_CUDA "Build napalm cuda backend" ON)
