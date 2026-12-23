@@ -81,8 +81,8 @@ TEST(Vulkan, KernelsSeeTheResultsOfEarlierKernels)
         first->write(data.data());
         for (int i = 0; i < 300; ++i)
         {
-            program("add")(0, ImgRegion(1000).getBlocks(64), ImgRegion(64), *first, *second, 1000, uint8_t(1));
-            program("add")(0, ImgRegion(1000).getBlocks(16), ImgRegion(16), *second, *first, 1000, uint8_t(2));
+            program("add")(0, ImgRegion(1000).getBlocks(64), ImgRegion(64), *first, *second, 1000, 1);
+            program("add")(0, ImgRegion(1000).getBlocks(16), ImgRegion(16), *second, *first, 1000, 2);
         }
         std::vector<uint8_t> back(1000);
         first->read(back.data());

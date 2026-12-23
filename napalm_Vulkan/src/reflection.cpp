@@ -88,6 +88,8 @@ namespace napalm::vulkan
                     add(operands, {.kind = ArgumentKind::StorageImage, .is_written = true, .set = number(2), .binding = number(3)});
                     break;
                 case NonSemanticClspvReflectionArgumentPodPushConstant:
+                    if (number(3) % 4 != 0)
+                        throw Error("the numbers in the arguments of a kernel must have 32 bits");
                     add(operands, {.kind = ArgumentKind::Number, .offset = number(2), .size = number(3)});
                     break;
                 case NonSemanticClspvReflectionLiteralSampler:

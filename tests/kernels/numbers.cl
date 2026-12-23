@@ -1,4 +1,4 @@
-kernel void add(global const uchar * source, global uchar * target, int count, uchar number)
+kernel void add(global const uchar * source, global uchar * target, int count, int number)
 {
     const int i = get_global_id(0);
     if (i < count)
